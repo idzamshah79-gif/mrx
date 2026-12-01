@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="18dp"
+    android:viewportWidth="730"
+    android:viewportHeight="484">
+  <!-- MRX Music geometric equalizer M monogram -->
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M65,410 L65,118 C65,86 91,64 122,74 L132,77 C148,83 161,94 170,109 L318,342 L318,108 C318,86 336,68 358,68 L372,68 C394,68 412,86 412,108 L412,342 L560,109 C569,94 582,83 598,77 L608,74 C639,64 665,86 665,118 L665,410 C665,432 647,450 625,450 L605,450 C583,450 565,432 565,410 L565,244 L444,424 C432,441 413,450 392,450 L338,450 C317,450 298,441 286,424 L165,244 L165,410 C165,432 147,450 125,450 L105,450 C83,450 65,432 65,410 Z"/>
+</vector>

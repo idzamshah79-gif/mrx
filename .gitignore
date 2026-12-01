@@ -1,0 +1,45 @@
+# Gradle & Android builds
+.gradle/
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+*.apk
+*.aab
+*.hprof
+gradle-app.setting
+
+# Local SDK & secret properties — never commit secrets or signing keys
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.env
+.env.*
+!.env.example
+
+# Kotlin & IDE
+.kotlin/
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Web & Node / pnpm / WXT
+node_modules/
+dist/
+.output/
+.wxt/
+*.tsbuildinfo
+web/app/public/downloads/
+
+# OS & temporary session artifacts
+.DS_Store
+Thumbs.db
+*.log
+.shots/
+.tmp_verify/
+.debug/
+.claude/
+AGENTS.md
+.vercel/

@@ -1,0 +1,50 @@
+name: Web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'music/release/web/**'
+      - '.github/workflows/web.yml'
+  pull_request:
+    paths:
+      - 'music/release/web/**'
+      - '.github/workflows/web.yml'
+
+concurrency:
+  group: web-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web · typecheck, test, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: music/release/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: music/release/web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: music/release/web/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+        env:
+          VITE_PARTY_SERVER_URL: https://party.example.com
