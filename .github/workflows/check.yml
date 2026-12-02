@@ -74,18 +74,22 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:testDevDebugUnitTest :app:testProdDebugUnitTest
-          python3 -c '
-import glob, xml.etree.ElementTree as ET
-for suite_dir in ["shared/build/test-results/jvmTest", "app/build/test-results/testDevDebugUnitTest", "app/build/test-results/testProdDebugUnitTest"]:
-    total = failures = skipped = errors = 0
-    for path in sorted(glob.glob(f"{suite_dir}/TEST-*.xml")):
-        root = ET.parse(path).getroot()
-        total += int(root.attrib.get("tests", 0))
-        failures += int(root.attrib.get("failures", 0))
-        errors += int(root.attrib.get("errors", 0))
-        skipped += int(root.attrib.get("skipped", 0))
-    print(f"TEST SUMMARY {suite_dir}: total={total} passed={total - failures - errors - skipped} failures={failures} errors={errors} skipped={skipped}")
-'
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for suite_dir in [
+              "shared/build/test-results/jvmTest",
+              "app/build/test-results/testDevDebugUnitTest",
+              "app/build/test-results/testProdDebugUnitTest",
+          ]:
+              total = failures = skipped = errors = 0
+              for path in sorted(glob.glob(f"{suite_dir}/TEST-*.xml")):
+                  root = ET.parse(path).getroot()
+                  total += int(root.attrib.get("tests", 0))
+                  failures += int(root.attrib.get("failures", 0))
+                  errors += int(root.attrib.get("errors", 0))
+                  skipped += int(root.attrib.get("skipped", 0))
+              print(f"TEST SUMMARY {suite_dir}: total={total} passed={total - failures - errors - skipped} failures={failures} errors={errors} skipped={skipped}")
+          PY
 
       - name: Build DevDebug and ProdDebug (com.mrx.music) APKs & Checksums
         shell: bash
