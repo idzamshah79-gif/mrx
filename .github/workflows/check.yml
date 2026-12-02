@@ -97,8 +97,10 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleDevDebug :app:assembleProdDebug
           echo "=== DEV DEBUG APKS (com.dev.mrx.music) ==="
+          stat -c "%s bytes  %n" app/build/outputs/apk/dev/debug/*.apk
           sha256sum app/build/outputs/apk/dev/debug/*.apk
           echo "=== PROD DEBUG APKS (com.mrx.music) ==="
+          stat -c "%s bytes  %n" app/build/outputs/apk/prod/debug/*.apk
           sha256sum app/build/outputs/apk/prod/debug/*.apk
 
       - name: Upload the dev APK
