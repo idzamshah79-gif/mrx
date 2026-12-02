@@ -264,6 +264,30 @@ ksp {
     arg("room.incremental", "true")
 }
 
+// Serialize Room KSP tasks across variants within :app so parallel flavor/build
+// invocations (e.g. devDebug + prodDebug) never concurrently overwrite schema JSON.
+val orderedKspTasks = listOf(
+    "kspDevDebugKotlin",
+    "kspProdDebugKotlin",
+    "kspDevBenchmarkKotlin",
+    "kspProdBenchmarkKotlin",
+    "kspDevReleaseKotlin",
+    "kspProdReleaseKotlin",
+    "kspDevDebugUnitTestKotlin",
+    "kspProdDebugUnitTestKotlin",
+    "kspDevDebugAndroidTestKotlin",
+    "kspProdDebugAndroidTestKotlin",
+)
+for (i in orderedKspTasks.indices) {
+    val earlier = orderedKspTasks[i]
+    for (j in (i + 1) until orderedKspTasks.size) {
+        val later = orderedKspTasks[j]
+        tasks.matching { it.name == later }.configureEach {
+            mustRunAfter(tasks.matching { it.name == earlier })
+        }
+    }
+}
+
 base.archivesName.set("MrxMusic")
 
 /*

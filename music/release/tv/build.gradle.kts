@@ -277,6 +277,30 @@ ksp {
     arg("room.incremental", "true")
 }
 
+// Serialize Room KSP tasks across variants within :tv so concurrent flavor builds
+// never race on Room's shared schema directory.
+val orderedKspTasks = listOf(
+    "kspDevDebugKotlin",
+    "kspProdDebugKotlin",
+    "kspDevBenchmarkKotlin",
+    "kspProdBenchmarkKotlin",
+    "kspDevReleaseKotlin",
+    "kspProdReleaseKotlin",
+    "kspDevDebugUnitTestKotlin",
+    "kspProdDebugUnitTestKotlin",
+    "kspDevDebugAndroidTestKotlin",
+    "kspProdDebugAndroidTestKotlin",
+)
+for (i in orderedKspTasks.indices) {
+    val earlier = orderedKspTasks[i]
+    for (j in (i + 1) until orderedKspTasks.size) {
+        val later = orderedKspTasks[j]
+        tasks.matching { it.name == later }.configureEach {
+            mustRunAfter(tasks.matching { it.name == earlier })
+        }
+    }
+}
+
 base.archivesName.set("MrxMusicTV")
 
 /*
