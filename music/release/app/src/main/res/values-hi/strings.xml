@@ -1619,4 +1619,15 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">स्क्रीन के ऊपर फ्लोटिंग प्लेबैक कैप्सूल दिखाएं</string>
+    <string name="dynamic_island_open_player">फुल प्लेयर खोलें</string>
+    <string name="poster_studio">पोस्टर स्टूडियो</string>
+    <string name="poster_studio_subtitle">अपनी फ़ोटो और गानों से ग्लास मिक्स पोस्टर बनाएं</string>
+    <string name="chords_studio">गिटार कॉर्ड्स</string>
+    <string name="chords_studio_subtitle">फ़्रेटबोर्ड आरेख, ट्रांसपोज़, कैपो और ChordPro शीट</string>
+    <string name="listening_streak">सुनने की स्ट्रीक</string>
+    <string name="listening_streak_subtitle">दैनिक स्ट्रीक कैलेंडर, लक्ष्य और सक्रिय चेक-इन</string>
+    <string name="storage_manager">स्टोरेज और कैश</string>
+    <string name="storage_manager_subtitle">सुरक्षित डाउनलोड बनाम साफ़ करने योग्य कैश देखें</string>
 </resources>

@@ -1576,4 +1576,15 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Ekranın üstünde yüzen oynatma kapsülünü göster</string>
+    <string name="dynamic_island_open_player">Tam oynatıcıyı aç</string>
+    <string name="poster_studio">Poster Stüdyosu</string>
+    <string name="poster_studio_subtitle">Fotoğraflarınız ve şarkılarınızla Glass Mix posterleri oluşturun</string>
+    <string name="chords_studio">Gitar Akorları</string>
+    <string name="chords_studio_subtitle">Klavye diyagramları, transpoze, kapo ve ChordPro sayfaları</string>
+    <string name="listening_streak">Dinleme Serisi</string>
+    <string name="listening_streak_subtitle">Günlük seri takvimi, hedefler ve aktif kontroller</string>
+    <string name="storage_manager">Depolama ve Önbellek</string>
+    <string name="storage_manager_subtitle">Korunan indirmeleri ve temizlenebilir önbelleği inceleyin</string>
 </resources>

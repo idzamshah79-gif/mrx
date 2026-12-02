@@ -1591,4 +1591,15 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">画面上部にフローティング再生カプセルを表示</string>
+    <string name="dynamic_island_open_player">フルプレーヤーを開く</string>
+    <string name="poster_studio">ポスタースタジオ</string>
+    <string name="poster_studio_subtitle">写真と曲から Glass Mix ポスターを作成</string>
+    <string name="chords_studio">ギターコード</string>
+    <string name="chords_studio_subtitle">フレットボード図、移調、カポ、ChordPro シート</string>
+    <string name="listening_streak">連続リスニング</string>
+    <string name="listening_streak_subtitle">日別連続カレンダー、目標設定、チェックイン同期</string>
+    <string name="storage_manager">ストレージとキャッシュ</string>
+    <string name="storage_manager_subtitle">保護されたダウンロードと消去可能なキャッシュを確認</string>
 </resources>

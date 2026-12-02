@@ -1629,4 +1629,15 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">הצג בועת נגן צפה בראש המסך</string>
+    <string name="dynamic_island_open_player">פתח נגן מלא</string>
+    <string name="poster_studio">סטודיו פוסטרים</string>
+    <string name="poster_studio_subtitle">צור פוסטרי זכוכית מתמונות ושירים שלך</string>
+    <string name="chords_studio">אקורדים לגיטרה</string>
+    <string name="chords_studio_subtitle">תרשימי צוואר, טרנספוזיציה, קאפו וגיליונות ChordPro</string>
+    <string name="listening_streak">רצף האזנה</string>
+    <string name="listening_streak_subtitle">לוח שנה יומי, יעדים ודיווחי האזנה פעילים</string>
+    <string name="storage_manager">אחסון ומטמון</string>
+    <string name="storage_manager_subtitle">בדוק הורדות שמורות מול מטמון זמני</string>
 </resources>

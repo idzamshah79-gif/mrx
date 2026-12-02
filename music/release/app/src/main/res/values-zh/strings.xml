@@ -1590,4 +1590,15 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="dynamic_island">灵动岛</string>
+    <string name="dynamic_island_subtitle">在屏幕顶部显示悬浮播放胶囊</string>
+    <string name="dynamic_island_open_player">打开完整播放器</string>
+    <string name="poster_studio">海报工作室</string>
+    <string name="poster_studio_subtitle">使用照片与歌曲制作 Glass Mix 海报</string>
+    <string name="chords_studio">吉他和弦</string>
+    <string name="chords_studio_subtitle">指板图、移调、变调夹与 ChordPro 乐谱</string>
+    <string name="listening_streak">连续聆听</string>
+    <string name="listening_streak_subtitle">每日聆听日历、目标设定与签到同步</string>
+    <string name="storage_manager">存储与缓存</string>
+    <string name="storage_manager_subtitle">查看受保护的下载内容与可清理缓存</string>
 </resources>

@@ -1619,4 +1619,15 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="poster_studio">Poster-Studio</string>
+    <string name="poster_studio_subtitle">Erstelle Glass-Mix-Poster aus deinen Fotos &amp; Songs</string>
+    <string name="chords_studio">Gitarrenakkorde</string>
+    <string name="chords_studio_subtitle">Griffbrettdiagramme, Transponierung, Kapodaster &amp; ChordPro</string>
+    <string name="listening_streak">Hörserie</string>
+    <string name="listening_streak_subtitle">Täglicher Serienkalender, Tagesziele &amp; aktive Check-ins</string>
+    <string name="storage_manager">Speicher &amp; Cache</string>
+    <string name="storage_manager_subtitle">Geschützte Downloads und löschbare Caches prüfen</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Schwebende Wiedergabe-Kapsel oben am Bildschirm anzeigen</string>
+    <string name="dynamic_island_open_player">Vollbild-Player öffnen</string>
 </resources>

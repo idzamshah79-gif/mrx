@@ -1671,4 +1671,15 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Wyświetlaj pływającą kapsułę odtwarzacza u góry ekranu</string>
+    <string name="dynamic_island_open_player">Otwórz pełny odtwarzacz</string>
+    <string name="poster_studio">Studio Plakatów</string>
+    <string name="poster_studio_subtitle">Twórz plakaty Glass Mix ze swoich zdjęć i utworów</string>
+    <string name="chords_studio">Akordy Gitarowe</string>
+    <string name="chords_studio_subtitle">Diagramy gryfu, transpozycja, kapodaster i ChordPro</string>
+    <string name="listening_streak">Seria Słuchania</string>
+    <string name="listening_streak_subtitle">Dzienny kalendarz serii, cele i aktywne meldunki</string>
+    <string name="storage_manager">Pamięć i Cache</string>
+    <string name="storage_manager_subtitle">Sprawdź chronione pobrania oraz pamięć podręczną</string>
 </resources>

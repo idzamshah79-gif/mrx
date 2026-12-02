@@ -1466,4 +1466,15 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">화면 상단에 플로팅 재생 캡슐 표시</string>
+    <string name="dynamic_island_open_player">전체 플레이어 열기</string>
+    <string name="poster_studio">포스터 스튜디오</string>
+    <string name="poster_studio_subtitle">사진과 곡으로 Glass Mix 포스터 만들기</string>
+    <string name="chords_studio">기타 코드</string>
+    <string name="chords_studio_subtitle">지판 다이어그램, 조바꿈, 카포 및 ChordPro 악보</string>
+    <string name="listening_streak">연속 감상 기록</string>
+    <string name="listening_streak_subtitle">일일 연속 캘린더, 목표 및 활성 체크인</string>
+    <string name="storage_manager">저장공간 및 캐시</string>
+    <string name="storage_manager_subtitle">보호된 다운로드와 임시 캐시 구분 관리</string>
 </resources>

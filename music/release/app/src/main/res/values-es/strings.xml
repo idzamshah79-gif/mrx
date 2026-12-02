@@ -1596,4 +1596,15 @@
     <string name="replay_year_summary_minutes">Minutos escuchados</string>
     <string name="replay_year_mute">Silenciar la historia</string>
     <string name="replay_year_unmute">Activar el sonido de la historia</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Muestra la cápsula flotante de reproducción en la parte superior</string>
+    <string name="dynamic_island_open_player">Abrir reproductor completo</string>
+    <string name="poster_studio">Estudio de Pósteres</string>
+    <string name="poster_studio_subtitle">Crea pósteres Glass Mix con tus fotos y canciones</string>
+    <string name="chords_studio">Acordes de Guitarra</string>
+    <string name="chords_studio_subtitle">Diagramas de diapasón, transposición, cejilla y ChordPro</string>
+    <string name="listening_streak">Racha de Escucha</string>
+    <string name="listening_streak_subtitle">Calendario diario, metas de escucha y registros activos</string>
+    <string name="storage_manager">Almacenamiento y Caché</string>
+    <string name="storage_manager_subtitle">Inspecciona descargas protegidas frente a cachés temporales</string>
 </resources>

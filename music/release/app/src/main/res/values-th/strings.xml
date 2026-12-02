@@ -1596,4 +1596,15 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">แสดงแคปซูลเครื่องเล่นแบบลอยที่ด้านบนของหน้าจอ</string>
+    <string name="dynamic_island_open_player">เปิดเครื่องเล่นเต็มจอ</string>
+    <string name="poster_studio">สตูดิโอโปสเตอร์</string>
+    <string name="poster_studio_subtitle">สร้างโปสเตอร์ Glass Mix จากภาพและเพลงของคุณ</string>
+    <string name="chords_studio">คอร์ดกีตาร์</string>
+    <string name="chords_studio_subtitle">แผนผังฟิงเกอร์บอร์ด เปลี่ยนคีย์ คาโป และ ChordPro</string>
+    <string name="listening_streak">สถิติการฟังต่อเนื่อง</string>
+    <string name="listening_streak_subtitle">ปฏิทินรายวัน เป้าหมายการฟัง และเช็กอิน</string>
+    <string name="storage_manager">พื้นที่เก็บข้อมูลและแคช</string>
+    <string name="storage_manager_subtitle">ตรวจสอบไฟล์ดาวน์โหลดที่ปกป้องเทียบกับแคชชั่วคราว</string>
 </resources>

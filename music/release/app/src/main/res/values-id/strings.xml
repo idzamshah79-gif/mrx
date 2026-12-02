@@ -1590,4 +1590,15 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Tampilkan kapsul pemutaran mengambang di bagian atas layar</string>
+    <string name="dynamic_island_open_player">Buka pemutar penuh</string>
+    <string name="poster_studio">Studio Poster</string>
+    <string name="poster_studio_subtitle">Buat poster Glass Mix dari foto &amp; lagu Anda</string>
+    <string name="chords_studio">Kord Gitar</string>
+    <string name="chords_studio_subtitle">Diagram fretboard, transposisi, capo &amp; lembar ChordPro</string>
+    <string name="listening_streak">Streak Mendengarkan</string>
+    <string name="listening_streak_subtitle">Kalender streak harian, target harian &amp; check-in aktif</string>
+    <string name="storage_manager">Penyimpanan &amp; Cache</string>
+    <string name="storage_manager_subtitle">Periksa unduhan terlindungi vs cache sementara</string>
 </resources>

@@ -1663,4 +1663,15 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Показывать плавающую капсулу плеера вверху экрана</string>
+    <string name="dynamic_island_open_player">Открыть полный плеер</string>
+    <string name="poster_studio">Студия постеров</string>
+    <string name="poster_studio_subtitle">Создавайте постеры Glass Mix из ваших фото и треков</string>
+    <string name="chords_studio">Гитарные аккорды</string>
+    <string name="chords_studio_subtitle">Схемы грифа, транспонирование, каподастр и ChordPro</string>
+    <string name="listening_streak">Серия прослушивания</string>
+    <string name="listening_streak_subtitle">Календарь активности, дневные цели и отметки</string>
+    <string name="storage_manager">Хранилище и кэш</string>
+    <string name="storage_manager_subtitle">Защищённые загрузки и очищаемый кэш приложения</string>
 </resources>

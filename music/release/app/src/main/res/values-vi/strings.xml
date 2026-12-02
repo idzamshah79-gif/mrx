@@ -1530,4 +1530,15 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="dynamic_island">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">Hiển thị thanh phát nhạc nổi ở phía trên màn hình</string>
+    <string name="dynamic_island_open_player">Mở trình phát đầy đủ</string>
+    <string name="poster_studio">Studio Áp phích</string>
+    <string name="poster_studio_subtitle">Tạo áp phích Glass Mix từ ảnh &amp; bài hát của bạn</string>
+    <string name="chords_studio">Hợp âm Guitar</string>
+    <string name="chords_studio_subtitle">Sơ đồ cần đàn, dịch giọng, capo &amp; bản ChordPro</string>
+    <string name="listening_streak">Chuỗi Nghe Nhạc</string>
+    <string name="listening_streak_subtitle">Lịch chuỗi hằng ngày, mục tiêu và check-in</string>
+    <string name="storage_manager">Bộ nhớ &amp; Bộ đệm</string>
+    <string name="storage_manager_subtitle">Kiểm tra bản tải về được bảo vệ và bộ đệm tạm</string>
 </resources>
