@@ -3275,35 +3275,16 @@ private fun MrxMusicApp(
                                 onChosen = { navigator.pop() },
                                 contentPadding = listPadding,
                             )
-                        } else if (pageRoute == AppRoute.PosterStudio) {
-                            val offlinePlaylists by com.mrx.music.data.OfflinePlaylists.playlists.collectAsStateWithLifecycle()
-                            val localPlaylists by com.mrx.music.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
-                            val recentHistory = (historyState as? UiState.Success)?.data.orEmpty()
-                            val candidates = remember(offlinePlaylists, localPlaylists, recentHistory, player.song) {
-                                buildList {
-                                    player.song?.let(::add)
-                                    addAll(recentHistory)
-                                    offlinePlaylists.forEach { addAll(it.songs) }
-                                    localPlaylists.forEach { addAll(it.songs) }
-                                }.distinctBy { it.videoId }
-                            }
-                            PosterStudioScreen(
-                                candidateSongs = candidates,
+                        } else if (pageRoute.isMrxStudioRoute()) {
+                            MrxStudioRoutePage(
+                                pageRoute = pageRoute,
                                 currentSong = player.song,
-                                contentPadding = listPadding,
-                            )
-                        } else if (pageRoute == AppRoute.Chords) {
-                            ChordsScreen(
-                                song = player.song,
                                 positionMs = player.position.positionMs,
                                 durationMs = player.durationMs,
                                 isPlaying = player.isPlaying,
+                                historyState = historyState,
                                 contentPadding = listPadding,
                             )
-                        } else if (pageRoute == AppRoute.Streak) {
-                            StreakScreen(contentPadding = listPadding)
-                        } else if (pageRoute == AppRoute.StorageManager) {
-                            StorageManagementScreen(contentPadding = listPadding)
                         } else if (pageRoute is AppRoute.SettingsChoice) {
                             SettingsChoicePage(
                                 choice = pageRoute.choice,
@@ -4522,14 +4503,9 @@ private fun MrxMusicApp(
                     route == null &&
                     detail == null &&
                     selectedMoodGenre == null
-                DynamicIslandOverlay(
-                    song = player.song,
-                    isPlaying = player.isPlaying,
-                    isLoading = playPauseBusy,
-                    position = player.position,
-                    durationMs = player.durationMs,
-                    hasPrevious = player.hasPrevious,
-                    hasNext = player.hasNext,
+                MainDynamicIslandHost(
+                    player = player,
+                    playPauseBusy = playPauseBusy,
                     controlsLocked = controlsLocked,
                     visible = !showNowPlaying &&
                         !isSearchBarActive &&
@@ -4539,28 +4515,12 @@ private fun MrxMusicApp(
                         detailActiveShelf == null &&
                         !detailSearching,
                     hazeState = hazeState,
+                    controller = controller,
+                    reducePlayerMotion = reducePlayerMotion,
+                    onShowNowPlaying = { showNowPlaying = true },
+                    onOpenPlayerMotion = playerSheetMotion::open,
                     onPlayPause = { togglePlayPause() },
-                    onNext = { controller?.seekToNextMediaItem() },
-                    onPrevious = { controller?.seekToPrevious() },
-                    onSeekMs = { targetMs ->
-                        controller?.let { mediaController ->
-                            val duration = mediaController.duration
-                            mediaController.seekTo(
-                                if (duration > 0) {
-                                    targetMs.coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L))
-                                } else {
-                                    targetMs.coerceAtLeast(0L)
-                                },
-                            )
-                        }
-                    },
-                    onOpenFullPlayer = if (reducePlayerMotion) {
-                        { showNowPlaying = true }
-                    } else {
-                        playerSheetMotion::open
-                    },
                     onBlockedControl = showHostOnlyNotice,
-                    autoMixArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex),
                 )
 
         }
@@ -6756,3 +6716,98 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+private fun AppRoute?.isMrxStudioRoute(): Boolean =
+    this == AppRoute.PosterStudio ||
+        this == AppRoute.Chords ||
+        this == AppRoute.Streak ||
+        this == AppRoute.StorageManager
+
+@Composable
+private fun MrxStudioRoutePage(
+    pageRoute: AppRoute?,
+    currentSong: Song?,
+    positionMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    historyState: UiState<List<Song>>,
+    contentPadding: PaddingValues,
+) {
+    when (pageRoute) {
+        AppRoute.PosterStudio -> {
+            val offlinePlaylists by com.mrx.music.data.OfflinePlaylists.playlists.collectAsStateWithLifecycle()
+            val localPlaylists by com.mrx.music.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+            val recentHistory = (historyState as? UiState.Success)?.data.orEmpty()
+            val candidates = remember(offlinePlaylists, localPlaylists, recentHistory, currentSong) {
+                buildList {
+                    currentSong?.let(::add)
+                    addAll(recentHistory)
+                    offlinePlaylists.forEach { addAll(it.songs) }
+                    localPlaylists.forEach { addAll(it.songs) }
+                }.distinctBy { it.videoId }
+            }
+            PosterStudioScreen(
+                candidateSongs = candidates,
+                currentSong = currentSong,
+                contentPadding = contentPadding,
+            )
+        }
+        AppRoute.Chords -> ChordsScreen(
+            song = currentSong,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            isPlaying = isPlaying,
+            contentPadding = contentPadding,
+        )
+        AppRoute.Streak -> StreakScreen(contentPadding = contentPadding)
+        AppRoute.StorageManager -> StorageManagementScreen(contentPadding = contentPadding)
+        else -> Unit
+    }
+}
+
+@Composable
+private fun MainDynamicIslandHost(
+    player: com.mrx.music.playback.PlayerState,
+    playPauseBusy: Boolean,
+    controlsLocked: Boolean,
+    visible: Boolean,
+    hazeState: HazeState,
+    controller: MediaController?,
+    reducePlayerMotion: Boolean,
+    onShowNowPlaying: () -> Unit,
+    onOpenPlayerMotion: () -> Unit,
+    onPlayPause: () -> Unit,
+    onBlockedControl: () -> Unit,
+) {
+    val autoMixArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
+    DynamicIslandOverlay(
+        song = player.song,
+        isPlaying = player.isPlaying,
+        isLoading = playPauseBusy,
+        position = player.position,
+        durationMs = player.durationMs,
+        hasPrevious = player.hasPrevious,
+        hasNext = player.hasNext,
+        controlsLocked = controlsLocked,
+        visible = visible,
+        hazeState = hazeState,
+        onPlayPause = onPlayPause,
+        onNext = { controller?.seekToNextMediaItem() },
+        onPrevious = { controller?.seekToPrevious() },
+        onSeekMs = { targetMs ->
+            controller?.let { mediaController ->
+                val duration = mediaController.duration
+                mediaController.seekTo(
+                    if (duration > 0) {
+                        targetMs.coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L))
+                    } else {
+                        targetMs.coerceAtLeast(0L)
+                    },
+                )
+            }
+        },
+        onOpenFullPlayer = if (reducePlayerMotion) onShowNowPlaying else onOpenPlayerMotion,
+        onBlockedControl = onBlockedControl,
+        autoMixArtwork = autoMixArtwork,
+    )
+}
