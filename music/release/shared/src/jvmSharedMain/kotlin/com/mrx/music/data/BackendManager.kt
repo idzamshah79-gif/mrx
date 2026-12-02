@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  */
 object BackendManager {
 
-    const val DEFAULT_RENDER_URL = "https://mrx-music-party.onrender.com"
+    const val DEFAULT_RENDER_URL = "https://mrx-music-rust-backend.onrender.com"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val NON_FAILOVER_4XX = setOf(400, 401, 403, 404, 409, 422)
 

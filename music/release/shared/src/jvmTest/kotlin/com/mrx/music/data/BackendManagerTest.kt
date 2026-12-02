@@ -32,10 +32,10 @@ class BackendManagerTest {
 
     @Test
     fun enforcesHttpsForNonLoopbackProductionUrls() {
-        assertEquals(null, BackendManager.sanitizeEndpointUrl("http://mrx-music-party.onrender.com"))
+        assertEquals(null, BackendManager.sanitizeEndpointUrl("http://mrx-music-rust-backend.onrender.com"))
         assertEquals(
-            "https://mrx-music-party.onrender.com",
-            BackendManager.sanitizeEndpointUrl("https://mrx-music-party.onrender.com/"),
+            BackendManager.DEFAULT_RENDER_URL,
+            BackendManager.sanitizeEndpointUrl("${BackendManager.DEFAULT_RENDER_URL}/"),
         )
         assertEquals(
             "http://127.0.0.1:${primary.port}",

@@ -1,10 +1,13 @@
 use futures_util::{SinkExt, StreamExt};
 use mrx_music_backend::clock;
 use mrx_music_backend::config::AppConfig;
+use mrx_music_backend::db::{build_connect_options, build_pg_pool_options};
+use mrx_music_backend::party::token_sha256;
 use mrx_music_backend::routes::{build_router, request_origin_from_parts, AppState};
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
+use sqlx::Row;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -570,4 +573,211 @@ async fn postgres_migrations_and_streak_party_persistence() {
         .await
         .unwrap();
     assert_eq!(p_get.status(), 200);
+
+    // 1. Verify parties.state_json never stores plaintext token or token_hash
+    let state_json_text: String =
+        sqlx::query_scalar("SELECT state_json::text FROM parties WHERE code = $1")
+            .bind(p_code)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!state_json_text.contains(p_tok));
+    let expected_hash = token_sha256(p_tok);
+    assert!(!state_json_text.contains(&expected_hash));
+
+    // 2. Verify party_members stores SHA-256 hash and token hash cannot authenticate as credential
+    let stored_hash: String =
+        sqlx::query_scalar("SELECT token_hash FROM party_members WHERE party_code = $1")
+            .bind(p_code)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_hash, expected_hash);
+
+    let hash_as_cred = client
+        .get(format!("{base2}/api/parties/{p_code}"))
+        .bearer_auth(&stored_hash)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(hash_as_cred.status(), 401);
+
+    // 3. Rejoin works cleanly on restarted instance using original token, refuses wrong/hash token
+    let bad_rejoin = client
+        .post(format!("{base2}/api/parties/{p_code}/join"))
+        .bearer_auth(&stored_hash)
+        .json(&json!({
+            "userId": "pg_host",
+            "deviceId": "pg_dev",
+            "displayName": "PgHost"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_rejoin.status(), 401);
+
+    let ok_rejoin = client
+        .post(format!("{base2}/api/parties/{p_code}/join"))
+        .bearer_auth(p_tok)
+        .json(&json!({
+            "userId": "pg_host",
+            "deviceId": "pg_dev",
+            "displayName": "PgHostRenamed"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_rejoin.status(), 200);
+    let rejoined_val: Value = ok_rejoin.json().await.unwrap();
+    assert_eq!(rejoined_val["token"], p_tok);
+
+    // 4. Stale snapshot sequence guard prevents older snapshot from overwriting newer DB state
+    let party_arc = _state2.party_store.get(p_code).await.unwrap();
+    let (older_snap, newer_snap) = {
+        let mut p = party_arc.lock().await;
+        let older = p.clone();
+        p.set_host_only_control(&p.ordered_members()[0].member_id.clone(), true)
+            .unwrap();
+        let newer = p.clone();
+        assert!(newer.snapshot_seq > older.snapshot_seq);
+        (older, newer)
+    };
+    _state2
+        .party_store
+        .persist_snapshot(&newer_snap, &_state2.cfg)
+        .await
+        .unwrap();
+    _state2
+        .party_store
+        .persist_snapshot(&older_snap, &_state2.cfg)
+        .await
+        .unwrap();
+    let db_row = sqlx::query("SELECT host_only_control, snapshot_seq FROM parties WHERE code = $1")
+        .bind(p_code)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let db_host_only: bool = db_row.try_get("host_only_control").unwrap();
+    let db_seq: i64 = db_row.try_get("snapshot_seq").unwrap();
+    assert!(db_host_only);
+    assert_eq!(db_seq, newer_snap.snapshot_seq);
+
+    // 5. Cross-restart PostgreSQL max_parties enforcement
+    let active_now: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM parties WHERE expires_at > NOW()")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let limit = (active_now as usize) + 1;
+    let store_a = mrx_music_backend::party::PartyStore::new_postgres(pool.clone());
+    let created_extra = store_a.create_with_limits(limit, 5).await;
+    assert!(created_extra.is_ok());
+    let fresh_store_after_restart = mrx_music_backend::party::PartyStore::new_postgres(pool.clone());
+    let over_limit = fresh_store_after_restart
+        .create_with_limits(limit, 5)
+        .await;
+    assert_eq!(over_limit.unwrap_err().code, "server_full");
+
+    // 6. PostgreSQL bounded leaderboard pagination check
+    let pg_lb: Value = client
+        .get(format!("{base2}/api/v1/streak/leaderboard?limit=5&offset=0"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(!pg_lb["entries"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn db_errors_never_leak_sqlx_details_and_return_correlation_id() {
+    let mut cfg = AppConfig::from_env();
+    cfg.db_connect_timeout_sec = 1;
+    let opts = build_connect_options(
+        "postgresql://secretuser:supersecretpass@127.0.0.1:59999/secretdb?sslmode=disable",
+        0,
+    )
+    .unwrap();
+    let dead_pool = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(50))
+        .connect_lazy_with(opts);
+    // Also exercise build_pg_pool_options directly
+    let _configured = build_pg_pool_options(&cfg);
+
+    let (base, _state) = spawn_test_server(Some(dead_pool), |_| {}).await;
+    let client = reqwest::Client::new();
+
+    let health = client.get(format!("{base}/healthz")).send().await.unwrap();
+    assert_eq!(health.status(), 503);
+    let h_body = health.text().await.unwrap();
+    assert!(!h_body.contains("supersecretpass"));
+    assert!(!h_body.contains("59999"));
+
+    let res = client
+        .get(format!("{base}/api/v1/streak?clientId=client-abc"))
+        .header("X-Request-Id", "corr-test-123")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 503);
+    assert_eq!(
+        res.headers()
+            .get("x-request-id")
+            .and_then(|v| v.to_str().ok()),
+        Some("corr-test-123")
+    );
+    let text = res.text().await.unwrap();
+    assert!(text.contains("Service temporarily unavailable."));
+    assert!(text.contains("corr-test-123"));
+    for forbidden in [
+        "supersecretpass",
+        "secretuser",
+        "secretdb",
+        "59999",
+        "127.0.0.1",
+        "sqlx",
+        "streak_days",
+    ] {
+        assert!(!text.contains(forbidden), "leaked {forbidden} in {text}");
+    }
+}
+
+#[tokio::test]
+async fn expired_party_tokens_are_rejected_and_request_ids_assigned() {
+    let (base, state) = spawn_test_server(None, |_| {}).await;
+    let client = reqwest::Client::new();
+
+    let created: Value = client
+        .post(format!("{base}/api/parties"))
+        .json(&json!({
+            "userId": "u_exp",
+            "deviceId": "d_exp",
+            "displayName": "ExpHost"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let code = created["code"].as_str().unwrap().to_string();
+    let token = created["token"].as_str().unwrap().to_string();
+
+    // Force room expiration past party_max_age_ms
+    {
+        let arc = state.party_store.get(&code).await.unwrap();
+        let mut p = arc.lock().await;
+        p.created_at_ms = clock::now_ms() - state.cfg.party_max_age_ms - 5_000;
+    }
+
+    let get_res = client
+        .get(format!("{base}/api/parties/{code}"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get_res.status(), 401);
+    assert!(get_res.headers().get("x-request-id").is_some());
 }

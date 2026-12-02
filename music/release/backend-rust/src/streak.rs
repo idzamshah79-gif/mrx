@@ -401,8 +401,19 @@ impl StreakStore {
         limit: i32,
         tz_offset_min: i32,
     ) -> Result<Vec<LeaderboardEntry>, StreakError> {
+        self.leaderboard_page(limit, 0, tz_offset_min).await
+    }
+
+    pub async fn leaderboard_page(
+        &self,
+        limit: i32,
+        offset: i32,
+        tz_offset_min: i32,
+    ) -> Result<Vec<LeaderboardEntry>, StreakError> {
         let clamped_limit = limit.clamp(1, 50) as usize;
+        let clamped_offset = offset.clamp(0, 500) as usize;
         let today = local_today(self.now_utc(), tz_offset_min);
+        let yesterday = today - Duration::days(1);
         let mut entries = Vec::new();
 
         match &self.backend {
@@ -420,60 +431,82 @@ impl StreakStore {
                         total_listening_days: total,
                     });
                 }
+                entries.sort_by(|a, b| {
+                    b.current_streak
+                        .cmp(&a.current_streak)
+                        .then_with(|| b.longest_streak.cmp(&a.longest_streak))
+                        .then_with(|| b.total_listening_days.cmp(&a.total_listening_days))
+                        .then_with(|| a.handle.cmp(&b.handle))
+                });
+                entries = entries
+                    .into_iter()
+                    .skip(clamped_offset)
+                    .take(clamped_limit)
+                    .collect();
             }
             Backend::Postgres(pool) => {
                 let rows = sqlx::query(
-                    "SELECT client_id, activity_date, listened_seconds, check_ins FROM streak_days",
+                    "WITH qualified AS (
+                        SELECT
+                            client_id,
+                            activity_date,
+                            (activity_date - (ROW_NUMBER() OVER (PARTITION BY client_id ORDER BY activity_date))::int) AS grp
+                        FROM streak_days
+                        WHERE listened_seconds >= $1
+                    ),
+                    runs AS (
+                        SELECT
+                            client_id,
+                            grp,
+                            COUNT(*)::int AS run_len,
+                            MAX(activity_date) AS run_end
+                        FROM qualified
+                        GROUP BY client_id, grp
+                    ),
+                    agg AS (
+                        SELECT
+                            client_id,
+                            COALESCE(MAX(CASE WHEN run_end IN ($2, $3) THEN run_len ELSE 0 END), 0)::int AS current_streak,
+                            MAX(run_len)::int AS longest_streak,
+                            SUM(run_len)::int AS total_listening_days,
+                            ('Mrx-' || UPPER(SUBSTR(ENCODE(SHA256(CONVERT_TO(client_id, 'UTF8')), 'hex'), 1, 6))) AS handle
+                        FROM runs
+                        GROUP BY client_id
+                    )
+                    SELECT handle, current_streak, longest_streak, total_listening_days
+                    FROM agg
+                    WHERE total_listening_days > 0
+                    ORDER BY current_streak DESC, longest_streak DESC, total_listening_days DESC, handle ASC
+                    LIMIT $4 OFFSET $5",
                 )
+                .bind(self.threshold_seconds)
+                .bind(today)
+                .bind(yesterday)
+                .bind(clamped_limit as i64)
+                .bind(clamped_offset as i64)
                 .fetch_all(pool)
                 .await
                 .map_err(|e| StreakError::Storage(e.to_string()))?;
 
-                let mut grouped: HashMap<String, HashMap<NaiveDate, DayBucket>> = HashMap::new();
                 for row in rows {
-                    let cid: String = row
-                        .try_get("client_id")
-                        .map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let date: NaiveDate = row
-                        .try_get("activity_date")
-                        .map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let secs: i32 = row
-                        .try_get("listened_seconds")
-                        .map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let check_ins: i32 = row
-                        .try_get("check_ins")
-                        .map_err(|e| StreakError::Storage(e.to_string()))?;
-                    grouped.entry(cid).or_default().insert(
-                        date,
-                        DayBucket {
-                            seconds: secs,
-                            check_ins,
-                        },
-                    );
-                }
-                for (cid, days) in grouped {
-                    let (current, longest, total) = self.compute_streaks(&days, today);
-                    if total == 0 {
-                        continue;
-                    }
                     entries.push(LeaderboardEntry {
-                        handle: anonymized_handle(&cid),
-                        current_streak: current,
-                        longest_streak: longest,
-                        total_listening_days: total,
+                        handle: row
+                            .try_get("handle")
+                            .map_err(|e| StreakError::Storage(e.to_string()))?,
+                        current_streak: row
+                            .try_get("current_streak")
+                            .map_err(|e| StreakError::Storage(e.to_string()))?,
+                        longest_streak: row
+                            .try_get("longest_streak")
+                            .map_err(|e| StreakError::Storage(e.to_string()))?,
+                        total_listening_days: row
+                            .try_get("total_listening_days")
+                            .map_err(|e| StreakError::Storage(e.to_string()))?,
                     });
                 }
             }
         }
 
-        entries.sort_by(|a, b| {
-            b.current_streak
-                .cmp(&a.current_streak)
-                .then_with(|| b.longest_streak.cmp(&a.longest_streak))
-                .then_with(|| b.total_listening_days.cmp(&a.total_listening_days))
-                .then_with(|| a.handle.cmp(&b.handle))
-        });
-        entries.truncate(clamped_limit);
         Ok(entries)
     }
 
@@ -775,5 +808,47 @@ mod tests {
             })
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn leaderboard_enforces_deterministic_ordering_limits_and_pagination() {
+        let store = StreakStore::new_in_memory(60, 900);
+        let day1 = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+        let day2 = day1 + Duration::days(1);
+        store.set_clock_for_test(Some(day1));
+        for (cid, sid) in [("alpha-1", "s1"), ("bravo-2", "s2"), ("charlie-3", "s3")] {
+            store
+                .check_in(CheckInRequest {
+                    client_id: cid.into(),
+                    session_id: sid.into(),
+                    track_id: None,
+                    listened_seconds: 120,
+                    local_date: String::new(),
+                    timezone_offset_minutes: 0,
+                })
+                .await
+                .unwrap();
+        }
+        store.set_clock_for_test(Some(day2));
+        store
+            .check_in(CheckInRequest {
+                client_id: "alpha-1".into(),
+                session_id: "s1-d2".into(),
+                track_id: None,
+                listened_seconds: 120,
+                local_date: String::new(),
+                timezone_offset_minutes: 0,
+            })
+            .await
+            .unwrap();
+
+        let page1 = store.leaderboard_page(2, 0, 0).await.unwrap();
+        let page2 = store.leaderboard_page(2, 2, 0).await.unwrap();
+        assert_eq!(page1.len(), 2);
+        assert_eq!(page2.len(), 1);
+        assert_eq!(page1[0].handle, anonymized_handle("alpha-1"));
+        assert_eq!(page1[0].current_streak, 2);
+        assert!(page1[1].handle < page2[0].handle);
+        assert!(store.leaderboard_page(100, -5, 0).await.unwrap().len() <= 50);
     }
 }

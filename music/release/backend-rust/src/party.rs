@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 use tokio::sync::{Mutex, RwLock};
+use tracing::{debug, error, warn};
 
 #[derive(Debug, Clone)]
 pub struct PartyError {
@@ -476,7 +477,7 @@ fn without_queued_autoplay(queue: &[Track], queue_index: isize, tracks: &[Track]
     out
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
     pub member_id: String,
@@ -484,7 +485,12 @@ pub struct Member {
     pub device_id: String,
     pub display_name: String,
     pub avatar_url: Option<String>,
+    /// Never serialized into `parties.state_json` or returned outside initial join/rejoin.
+    #[serde(skip_serializing, default)]
     pub token: String,
+    /// SHA-256 hex digest of the bearer token, mirrored with `party_members.token_hash`.
+    #[serde(skip)]
+    pub token_hash: String,
     pub is_host: bool,
     pub connected: bool,
     pub joined_at_ms: i64,
@@ -497,6 +503,24 @@ pub struct Member {
     pub frame_budget: f64,
     #[serde(skip)]
     pub frame_budget_at_ms: i64,
+}
+
+impl std::fmt::Debug for Member {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Member")
+            .field("member_id", &self.member_id)
+            .field("user_id", &self.user_id)
+            .field("device_id", &self.device_id)
+            .field("display_name", &self.display_name)
+            .field("avatar_url", &self.avatar_url)
+            .field("token", &"[REDACTED]")
+            .field("token_hash", &"[REDACTED]")
+            .field("is_host", &self.is_host)
+            .field("connected", &self.connected)
+            .field("joined_at_ms", &self.joined_at_ms)
+            .field("last_seen_ms", &self.last_seen_ms)
+            .finish()
+    }
 }
 
 impl Member {
@@ -514,6 +538,10 @@ impl Member {
     }
 }
 
+fn default_snapshot_seq() -> i64 {
+    1
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Party {
@@ -525,6 +553,8 @@ pub struct Party {
     pub created_at_ms: i64,
     pub touched_at_ms: i64,
     pub empty_since_ms: Option<i64>,
+    #[serde(default = "default_snapshot_seq")]
+    pub snapshot_seq: i64,
 }
 
 impl Party {
@@ -544,11 +574,13 @@ impl Party {
             created_at_ms: now,
             touched_at_ms: now,
             empty_since_ms: Some(now),
+            snapshot_seq: 1,
         }
     }
 
     pub fn touch(&mut self) {
         self.touched_at_ms = clock::now_ms();
+        self.snapshot_seq += 1;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -568,7 +600,7 @@ impl Party {
             .iter_mut()
             .find(|(_, m)| m.device_id == device_id)
         {
-            if !constant_time_eq(&existing.token, rejoin_token) {
+            if !verify_token(rejoin_token, &existing.token_hash) {
                 return Err(PartyError::new(
                     401,
                     "rejoin_denied",
@@ -579,7 +611,9 @@ impl Party {
             existing.avatar_url = avatar_url;
             existing.user_id = user_id.to_string();
             existing.last_seen_ms = now;
-            let copy = existing.clone();
+            existing.token.clear();
+            let mut copy = existing.clone();
+            copy.token = rejoin_token.to_string();
             self.touch();
             return Ok(copy);
         }
@@ -593,13 +627,16 @@ impl Party {
         }
 
         let is_host = self.members.is_empty();
+        let raw_token = random_hex(24);
+        let token_hash = token_sha256(&raw_token);
         let member = Member {
             member_id: random_hex(8),
             user_id: user_id.to_string(),
             device_id: device_id.to_string(),
             display_name: display_name.to_string(),
             avatar_url,
-            token: random_hex(24),
+            token: String::new(),
+            token_hash,
             is_host,
             connected: false,
             joined_at_ms: now,
@@ -612,12 +649,21 @@ impl Party {
         self.members
             .insert(member.member_id.clone(), member.clone());
         self.touch();
-        Ok(member)
+        let mut returned = member;
+        returned.token = raw_token;
+        Ok(returned)
     }
 
     pub fn authenticate(&self, token: &str) -> Result<Member, PartyError> {
+        if token.is_empty() {
+            return Err(PartyError::new(
+                401,
+                "bad_token",
+                "This device is not a member of that party.",
+            ));
+        }
         for m in self.members.values() {
-            if constant_time_eq(&m.token, token) {
+            if verify_token(token, &m.token_hash) {
                 return Ok(m.clone());
             }
         }
@@ -825,6 +871,7 @@ impl Party {
 pub struct PartyStore {
     parties: Arc<RwLock<HashMap<String, Arc<Mutex<Party>>>>>,
     pg_pool: Option<PgPool>,
+    create_lock: Arc<Mutex<()>>,
 }
 
 impl PartyStore {
@@ -832,6 +879,7 @@ impl PartyStore {
         Self {
             parties: Arc::new(RwLock::new(HashMap::new())),
             pg_pool: None,
+            create_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -839,6 +887,7 @@ impl PartyStore {
         Self {
             parties: Arc::new(RwLock::new(HashMap::new())),
             pg_pool: Some(pool),
+            create_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -864,6 +913,102 @@ impl PartyStore {
         max_parties: usize,
         max_members: usize,
     ) -> Result<Arc<Mutex<Party>>, PartyError> {
+        let _create_guard = self.create_lock.lock().await;
+
+        if let Some(pool) = &self.pg_pool {
+            let mut tx = pool.begin().await.map_err(|err| {
+                error!(error = %err, "failed to start PostgreSQL transaction for party creation");
+                PartyError::new(503, "db_error", "Service temporarily unavailable.")
+            })?;
+
+            // Serialize concurrent capacity checks and code allocation across instances.
+            sqlx::query("SELECT pg_advisory_xact_lock(1297242192)")
+                .execute(&mut *tx)
+                .await
+                .map_err(|err| {
+                    error!(error = %err, "failed to acquire PostgreSQL advisory lock for party creation");
+                    PartyError::new(503, "db_error", "Service temporarily unavailable.")
+                })?;
+
+            if max_parties > 0 {
+                let db_active: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM parties WHERE expires_at > NOW()")
+                        .fetch_one(&mut *tx)
+                        .await
+                        .map_err(|err| {
+                            error!(error = %err, "failed to count active PostgreSQL parties");
+                            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+                        })?;
+                let mem_active = self.parties.read().await.len();
+                if (db_active as usize) >= max_parties || mem_active >= max_parties {
+                    return Err(PartyError::new(
+                        503,
+                        "server_full",
+                        "The party server is busy. Please try again in a few minutes.",
+                    ));
+                }
+            }
+
+            for _ in 0..12 {
+                let code = codes::new_code();
+                if self.parties.read().await.contains_key(&code) {
+                    continue;
+                }
+                let party = Party::new_with_max_members(code.clone(), max_members);
+                let state_json = serde_json::to_value(&party).map_err(|err| {
+                    error!(error = %err, "failed to serialize initial party state");
+                    PartyError::new(500, "internal_error", "Unable to initialize party.")
+                })?;
+
+                sqlx::query("DELETE FROM parties WHERE code = $1 AND expires_at <= NOW()")
+                    .bind(&code)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|err| {
+                        error!(error = %err, "failed to purge expired party code slot");
+                        PartyError::new(503, "db_error", "Service temporarily unavailable.")
+                    })?;
+
+                let inserted: Option<String> = sqlx::query_scalar(
+                    "INSERT INTO parties (code, max_members, host_only_control, state_json, snapshot_seq, created_at_ms, touched_at_ms, empty_since_ms, expires_at, updated_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + INTERVAL '43200 seconds', NOW())
+                     ON CONFLICT (code) DO NOTHING
+                     RETURNING code",
+                )
+                .bind(&party.code)
+                .bind(party.max_members as i32)
+                .bind(party.host_only_control)
+                .bind(state_json)
+                .bind(party.snapshot_seq)
+                .bind(party.created_at_ms)
+                .bind(party.touched_at_ms)
+                .bind(party.empty_since_ms)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|err| {
+                    error!(error = %err, "failed to insert initial party record");
+                    PartyError::new(503, "db_error", "Service temporarily unavailable.")
+                })?;
+
+                if inserted.is_some() {
+                    tx.commit().await.map_err(|err| {
+                        error!(error = %err, "failed to commit initial party creation");
+                        PartyError::new(503, "db_error", "Service temporarily unavailable.")
+                    })?;
+                    let arc = Arc::new(Mutex::new(party));
+                    let mut map = self.parties.write().await;
+                    let entry = map.entry(code).or_insert_with(|| Arc::clone(&arc));
+                    return Ok(Arc::clone(entry));
+                }
+            }
+
+            return Err(PartyError::new(
+                503,
+                "code_exhausted",
+                "Could not allocate a party code.",
+            ));
+        }
+
         let mut map = self.parties.write().await;
         if max_parties > 0 && map.len() >= max_parties {
             return Err(PartyError::new(
@@ -896,10 +1041,12 @@ impl PartyStore {
             return Ok(p);
         }
         if let Some(pool) = &self.pg_pool {
-            if let Some(restored) = self.load_from_postgres(pool, &norm).await {
-                let arc = Arc::new(Mutex::new(restored));
-                self.parties.write().await.insert(norm, Arc::clone(&arc));
-                return Ok(arc);
+            if let Some(restored) = self.load_from_postgres(pool, &norm).await? {
+                let mut map = self.parties.write().await;
+                let arc = map
+                    .entry(norm)
+                    .or_insert_with(|| Arc::new(Mutex::new(restored)));
+                return Ok(Arc::clone(arc));
             }
         }
         Err(PartyError::new(
@@ -915,10 +1062,15 @@ impl PartyStore {
             return Some(p);
         }
         if let Some(pool) = &self.pg_pool {
-            if let Some(restored) = self.load_from_postgres(pool, &norm).await {
-                let arc = Arc::new(Mutex::new(restored));
-                self.parties.write().await.insert(norm, Arc::clone(&arc));
-                return Some(arc);
+            match self.load_from_postgres(pool, &norm).await {
+                Ok(Some(restored)) => {
+                    let mut map = self.parties.write().await;
+                    let arc = map
+                        .entry(norm)
+                        .or_insert_with(|| Arc::new(Mutex::new(restored)));
+                    return Some(Arc::clone(arc));
+                }
+                Ok(None) | Err(_) => return None,
             }
         }
         None
@@ -928,10 +1080,13 @@ impl PartyStore {
         let norm = codes::normalise(code);
         self.parties.write().await.remove(&norm);
         if let Some(pool) = &self.pg_pool {
-            let _ = sqlx::query("DELETE FROM parties WHERE code = $1")
+            if let Err(err) = sqlx::query("DELETE FROM parties WHERE code = $1")
                 .bind(&norm)
                 .execute(pool)
-                .await;
+                .await
+            {
+                warn!(party = %norm, error = %err, "failed to delete party from PostgreSQL");
+            }
         }
     }
 
@@ -939,47 +1094,71 @@ impl PartyStore {
         self.parties.read().await.values().cloned().collect()
     }
 
-    pub async fn persist_snapshot(&self, party: &Party, cfg: &AppConfig) {
+    pub async fn persist_snapshot(&self, party: &Party, cfg: &AppConfig) -> Result<(), PartyError> {
         let Some(pool) = &self.pg_pool else {
-            return;
+            return Ok(());
         };
-        let Ok(state_json) = serde_json::to_value(party) else {
-            return;
-        };
+        let state_json = serde_json::to_value(party).map_err(|err| {
+            error!(party = %party.code, error = %err, "failed to serialize party snapshot");
+            PartyError::new(500, "internal_error", "Unable to persist party state.")
+        })?;
         let ttl_secs = (cfg.party_max_age_ms / 1000).max(60) as f64;
-        let Ok(mut tx) = pool.begin().await else {
-            return;
-        };
-        let _ = sqlx::query(
-            "INSERT INTO parties (code, max_members, host_only_control, state_json, created_at_ms, touched_at_ms, empty_since_ms, expires_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + ($8 * INTERVAL '1 second'), NOW())
+        let mut tx = pool.begin().await.map_err(|err| {
+            error!(party = %party.code, error = %err, "failed to start PostgreSQL transaction for party snapshot");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
+
+        let applied_seq: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO parties (code, max_members, host_only_control, state_json, snapshot_seq, created_at_ms, touched_at_ms, empty_since_ms, expires_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + ($9 * INTERVAL '1 second'), NOW())
              ON CONFLICT (code) DO UPDATE SET
                max_members = EXCLUDED.max_members,
                host_only_control = EXCLUDED.host_only_control,
                state_json = EXCLUDED.state_json,
+               snapshot_seq = EXCLUDED.snapshot_seq,
                touched_at_ms = EXCLUDED.touched_at_ms,
                empty_since_ms = EXCLUDED.empty_since_ms,
                expires_at = EXCLUDED.expires_at,
-               updated_at = NOW()",
+               updated_at = NOW()
+             WHERE parties.snapshot_seq < EXCLUDED.snapshot_seq
+             RETURNING snapshot_seq",
         )
         .bind(&party.code)
         .bind(party.max_members as i32)
         .bind(party.host_only_control)
         .bind(state_json)
+        .bind(party.snapshot_seq)
         .bind(party.created_at_ms)
         .bind(party.touched_at_ms)
         .bind(party.empty_since_ms)
         .bind(ttl_secs)
-        .execute(&mut *tx)
-        .await;
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|err| {
+            error!(party = %party.code, error = %err, "failed to persist party snapshot row");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
 
-        let _ = sqlx::query("DELETE FROM party_members WHERE party_code = $1")
+        if applied_seq.is_none() {
+            debug!(
+                party = %party.code,
+                snapshot_seq = party.snapshot_seq,
+                "ignoring stale party snapshot update"
+            );
+            return Ok(());
+        }
+
+        sqlx::query("DELETE FROM party_members WHERE party_code = $1")
             .bind(&party.code)
             .execute(&mut *tx)
-            .await;
+            .await
+            .map_err(|err| {
+                error!(party = %party.code, error = %err, "failed to clear party_members before snapshot sync");
+                PartyError::new(503, "db_error", "Service temporarily unavailable.")
+            })?;
 
         for m in party.members.values() {
-            let _ = sqlx::query(
+            sqlx::query(
                 "INSERT INTO party_members (party_code, member_id, user_id, device_id, display_name, avatar_url, token_hash, is_host, joined_at_ms, last_seen_ms)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             )
@@ -989,28 +1168,83 @@ impl PartyStore {
             .bind(&m.device_id)
             .bind(&m.display_name)
             .bind(&m.avatar_url)
-            .bind(token_sha256(&m.token))
+            .bind(&m.token_hash)
             .bind(m.is_host)
             .bind(m.joined_at_ms)
             .bind(m.last_seen_ms)
             .execute(&mut *tx)
-            .await;
+            .await
+            .map_err(|err| {
+                error!(party = %party.code, error = %err, "failed to insert party_members row");
+                PartyError::new(503, "db_error", "Service temporarily unavailable.")
+            })?;
         }
-        let _ = tx.commit().await;
+
+        tx.commit().await.map_err(|err| {
+            error!(party = %party.code, error = %err, "failed to commit party snapshot transaction");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
+        Ok(())
     }
 
-    async fn load_from_postgres(&self, pool: &PgPool, code: &str) -> Option<Party> {
-        let row =
-            sqlx::query("SELECT state_json FROM parties WHERE code = $1 AND expires_at > NOW()")
-                .bind(code)
-                .fetch_optional(pool)
-                .await
-                .ok()
-                .flatten()?;
-        let val: Value = row.try_get("state_json").ok()?;
-        let mut party: Party = serde_json::from_value(val).ok()?;
+    async fn load_from_postgres(&self, pool: &PgPool, code: &str) -> Result<Option<Party>, PartyError> {
+        let row = sqlx::query(
+            "SELECT state_json, snapshot_seq FROM parties WHERE code = $1 AND expires_at > NOW()",
+        )
+        .bind(code)
+        .fetch_optional(pool)
+        .await
+        .map_err(|err| {
+            error!(party = %code, error = %err, "failed to query party state from PostgreSQL");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+
+        let val: Value = row.try_get("state_json").map_err(|err| {
+            error!(party = %code, error = %err, "failed to read party state_json column");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
+        let db_seq: i64 = row.try_get("snapshot_seq").unwrap_or(1);
+
+        let mut party: Party = serde_json::from_value(val).map_err(|err| {
+            error!(party = %code, error = %err, "failed to deserialize persisted party state_json");
+            PartyError::new(500, "internal_error", "Stored party state is invalid.")
+        })?;
+        party.snapshot_seq = party.snapshot_seq.max(db_seq).max(1);
+
+        let member_rows = sqlx::query(
+            "SELECT member_id, token_hash FROM party_members WHERE party_code = $1",
+        )
+        .bind(code)
+        .fetch_all(pool)
+        .await
+        .map_err(|err| {
+            error!(party = %code, error = %err, "failed to query party_members token hashes");
+            PartyError::new(503, "db_error", "Service temporarily unavailable.")
+        })?;
+
+        let mut hash_by_member: HashMap<String, String> = HashMap::with_capacity(member_rows.len());
+        for mr in member_rows {
+            if let (Ok(mid), Ok(hash)) = (
+                mr.try_get::<String, _>("member_id"),
+                mr.try_get::<String, _>("token_hash"),
+            ) {
+                hash_by_member.insert(mid, hash);
+            }
+        }
+
         let now = clock::now_ms();
         for m in party.members.values_mut() {
+            if let Some(hash) = hash_by_member.get(&m.member_id) {
+                m.token_hash = hash.clone();
+            } else if m.token_hash.is_empty() && !m.token.is_empty() {
+                // Backward compatibility in memory for legacy rows prior to Priority 2 without rewriting DB rows.
+                m.token_hash = token_sha256(&m.token);
+            }
+            m.token.clear();
             m.connected = false;
             m.control_budget = 25.0;
             m.control_budget_at_ms = now;
@@ -1018,7 +1252,7 @@ impl PartyStore {
             m.frame_budget_at_ms = now;
         }
         party.refresh_emptiness();
-        Some(party)
+        Ok(Some(party))
     }
 
     pub async fn sweep(&self, now_ms: i64, cfg: &AppConfig) -> Vec<Arc<Mutex<Party>>> {
@@ -1051,20 +1285,29 @@ impl PartyStore {
             }
             if let Some(pool) = &self.pg_pool {
                 for code in &expired_codes {
-                    let _ = sqlx::query("DELETE FROM parties WHERE code = $1")
+                    if let Err(err) = sqlx::query("DELETE FROM parties WHERE code = $1")
                         .bind(code)
                         .execute(pool)
-                        .await;
+                        .await
+                    {
+                        warn!(party = %code, error = %err, "failed to delete expired party during sweep");
+                    }
                 }
             }
         }
         if let Some(pool) = &self.pg_pool {
-            let _ = sqlx::query("DELETE FROM parties WHERE expires_at <= NOW()")
+            if let Err(err) = sqlx::query("DELETE FROM parties WHERE expires_at <= NOW()")
                 .execute(pool)
-                .await;
-            let _ = sqlx::query("DELETE FROM idempotency_keys WHERE expires_at <= NOW()")
+                .await
+            {
+                warn!(error = %err, "failed to prune expired parties from PostgreSQL");
+            }
+            if let Err(err) = sqlx::query("DELETE FROM idempotency_keys WHERE expires_at <= NOW()")
                 .execute(pool)
-                .await;
+                .await
+            {
+                warn!(error = %err, "failed to prune expired idempotency_keys from PostgreSQL");
+            }
         }
         changed
     }
@@ -1083,8 +1326,16 @@ fn random_hex(num_bytes: usize) -> String {
     hex::encode(buf)
 }
 
-fn token_sha256(token: &str) -> String {
+pub fn token_sha256(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+pub fn verify_token(presented: &str, stored_hash: &str) -> bool {
+    if presented.is_empty() || stored_hash.len() != 64 {
+        return false;
+    }
+    let presented_hash = token_sha256(presented);
+    constant_time_eq(&presented_hash, stored_hash)
 }
 
 #[cfg(test)]
@@ -1133,5 +1384,80 @@ mod tests {
         party.set_host_only_control(&host.member_id, true).unwrap();
         assert!(!party.may_control(&guest.member_id));
         assert!(party.may_control(&host.member_id));
+    }
+
+    #[test]
+    fn party_state_json_and_debug_never_expose_tokens_or_hashes() {
+        let mut party = Party::new_with_max_members("SEC123".into(), 5);
+        let host = party
+            .join("u1", "d1", "Host", None, "", 25.0, 30.0)
+            .unwrap();
+        assert_eq!(host.token.len(), 48);
+
+        let serialized = serde_json::to_string(&party).unwrap();
+        assert!(!serialized.contains(&host.token));
+        let stored_hash = token_sha256(&host.token);
+        assert!(!serialized.contains(&stored_hash));
+
+        let dbg = format!("{party:?}");
+        assert!(!dbg.contains(&host.token));
+        assert!(!dbg.contains(&stored_hash));
+        assert!(dbg.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn token_hash_verification_rejects_hash_as_credential_and_invalid_tokens() {
+        let mut party = Party::new_with_max_members("HSH123".into(), 5);
+        let host = party
+            .join("u1", "d1", "Host", None, "", 25.0, 30.0)
+            .unwrap();
+        let stored_hash = token_sha256(&host.token);
+
+        assert!(party.authenticate(&host.token).is_ok());
+        assert!(party.authenticate("").is_err());
+        assert!(party.authenticate(&stored_hash).is_err());
+        assert!(party
+            .join("u1", "d1", "Host", None, &stored_hash, 25.0, 30.0)
+            .is_err());
+
+        // Legacy deserialization compatibility when state_json still has a token field.
+        let legacy_json = json!({
+            "memberId": "m_legacy",
+            "userId": "u_legacy",
+            "deviceId": "d_legacy",
+            "displayName": "Legacy",
+            "avatarUrl": null,
+            "token": "legacy-secret-token-value",
+            "isHost": true,
+            "connected": false,
+            "joinedAtMs": 1,
+            "lastSeenMs": 1
+        });
+        let legacy_member: Member = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(legacy_member.token, "legacy-secret-token-value");
+        let re_serialized = serde_json::to_string(&legacy_member).unwrap();
+        assert!(!re_serialized.contains("legacy-secret-token-value"));
+    }
+
+    #[tokio::test]
+    async fn concurrent_create_with_limits_never_exceeds_max_parties() {
+        let store = PartyStore::new_in_memory();
+        let mut tasks = Vec::new();
+        for _ in 0..16 {
+            let s = store.clone();
+            tasks.push(tokio::spawn(async move { s.create_with_limits(3, 5).await }));
+        }
+        let mut ok_count = 0usize;
+        let mut full_count = 0usize;
+        for t in tasks {
+            match t.await.unwrap() {
+                Ok(_) => ok_count += 1,
+                Err(e) if e.code == "server_full" => full_count += 1,
+                Err(e) => panic!("unexpected error: {e}"),
+            }
+        }
+        assert_eq!(ok_count, 3);
+        assert_eq!(full_count, 13);
+        assert_eq!(store.len().await, 3);
     }
 }

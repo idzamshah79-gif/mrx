@@ -13,7 +13,13 @@ pub struct AppConfig {
 
     pub database_url: Option<String>,
     pub db_max_connections: u32,
+    pub db_min_connections: u32,
     pub db_connect_timeout_sec: u64,
+    pub db_idle_timeout_sec: u64,
+    pub db_max_lifetime_sec: u64,
+    pub db_pooled_mode: bool,
+    pub db_statement_cache_capacity: usize,
+    pub request_timeout_sec: u64,
 
     pub max_members: usize,
     pub state_heartbeat_ms: u64,
@@ -65,14 +71,32 @@ impl Default for AppConfig {
 impl AppConfig {
     pub fn from_env() -> Self {
         let max_upcoming = env_usize("JAM_MAX_UPCOMING_QUEUE", 25);
+        let database_url = env_opt_string("DATABASE_URL");
+        let db_max_connections = env_u32("MRX_DB_MAX_CONNECTIONS", 5).clamp(1, 50);
+        let db_min_connections = env_u32("MRX_DB_MIN_CONNECTIONS", 0).min(db_max_connections);
+        let db_pooled_mode = env_bool(
+            "MRX_DB_POOLED",
+            database_url
+                .as_deref()
+                .is_some_and(is_neon_pooled_url),
+        );
+        let default_stmt_cache = if db_pooled_mode { 0 } else { 100 };
+        let db_statement_cache_capacity =
+            env_usize("MRX_DB_STATEMENT_CACHE_CAPACITY", default_stmt_cache);
         Self {
             port: env_u16("PORT", 8000),
             backend_id: env_string("MRX_BACKEND_ID", "render-rust-testing"),
             backend_role: env_string("MRX_BACKEND_ROLE", "render-only"),
             backend_version: env_string("MRX_BACKEND_VERSION", env!("CARGO_PKG_VERSION")),
-            database_url: env_opt_string("DATABASE_URL"),
-            db_max_connections: env_u32("MRX_DB_MAX_CONNECTIONS", 10).max(1),
-            db_connect_timeout_sec: env_u64("MRX_DB_CONNECT_TIMEOUT_SEC", 8).max(1),
+            database_url,
+            db_max_connections,
+            db_min_connections,
+            db_connect_timeout_sec: env_u64("MRX_DB_CONNECT_TIMEOUT_SEC", 15).clamp(1, 60),
+            db_idle_timeout_sec: env_u64("MRX_DB_IDLE_TIMEOUT_SEC", 180).clamp(10, 3600),
+            db_max_lifetime_sec: env_u64("MRX_DB_MAX_LIFETIME_SEC", 1800).clamp(60, 7200),
+            db_pooled_mode,
+            db_statement_cache_capacity,
+            request_timeout_sec: env_u64("MRX_REQUEST_TIMEOUT_SEC", 30).clamp(5, 300),
 
             max_members: env_usize("JAM_MAX_MEMBERS", 5),
             state_heartbeat_ms: env_u64("JAM_STATE_HEARTBEAT_MS", 5000),
@@ -125,6 +149,19 @@ impl AppConfig {
         }
         self.allowed_origins.iter().any(|allowed| allowed == origin)
     }
+}
+
+pub fn is_neon_pooled_url(raw: &str) -> bool {
+    let Ok(parsed) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    let pooled_host = parsed
+        .host_str()
+        .is_some_and(|h| h.to_ascii_lowercase().contains("-pooler"));
+    let pooled_query = parsed
+        .query()
+        .is_some_and(|q| q.to_ascii_lowercase().contains("pgbouncer=true"));
+    pooled_host || pooled_query
 }
 
 pub fn sanitize_origin(raw: &str) -> String {
@@ -278,5 +315,25 @@ mod tests {
             ),
             "https://github.com/idzamshah79-gif/mrx/releases/download/v1.10.1/MrxMusic-v1.10.1.apk"
         );
+    }
+
+    #[test]
+    fn detects_neon_pooled_urls_and_sets_conservative_pool_defaults() {
+        assert!(is_neon_pooled_url(
+            "postgresql://user:pass@ep-cool-mode-123-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+        ));
+        assert!(is_neon_pooled_url(
+            "postgresql://user:pass@db.example.com/neondb?pgbouncer=true"
+        ));
+        assert!(!is_neon_pooled_url(
+            "postgresql://user:pass@ep-cool-mode-123.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+        ));
+
+        let cfg = AppConfig::from_env();
+        assert!(cfg.db_max_connections <= 10);
+        assert_eq!(cfg.db_min_connections, 0);
+        assert!(cfg.db_connect_timeout_sec >= 8);
+        assert_eq!(cfg.db_idle_timeout_sec, 180);
+        assert_eq!(cfg.db_max_lifetime_sec, 1800);
     }
 }

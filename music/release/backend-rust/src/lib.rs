@@ -2,6 +2,7 @@ pub mod app_release;
 pub mod clock;
 pub mod codes;
 pub mod config;
+pub mod db;
 pub mod hub;
 pub mod party;
 pub mod presence;

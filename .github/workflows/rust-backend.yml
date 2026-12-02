@@ -53,6 +53,20 @@ jobs:
         with:
           workspaces: music/release/backend-rust
 
+      - name: Generate Cargo.lock inside rust:1.85-slim-bookworm if missing
+        if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') == '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "${PWD}:/app" -w /app rust:1.85-slim-bookworm sh -c "cargo generate-lockfile && chown $(id -u):$(id -g) Cargo.lock"
+
+      - name: Upload generated Cargo.lock
+        if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-backend-cargo-lock
+          path: music/release/backend-rust/Cargo.lock
+
       - name: Check formatting
         shell: bash
         run: |
@@ -63,7 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo clippy --all-targets --all-features -- -D warnings 2>&1 | tee /tmp/rust-clippy.log
+          cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tee /tmp/rust-clippy.log
 
       - name: Run all unit, integration, contract, and PostgreSQL migration tests
         shell: bash
@@ -71,7 +85,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/mrx_music_test
         run: |
           set -euo pipefail
-          cargo test --all-targets -- --nocapture 2>&1 | tee /tmp/rust-test.log
+          cargo test --locked --all-targets -- --nocapture 2>&1 | tee /tmp/rust-test.log
 
       - name: Re-run PostgreSQL migration persistence test to verify idempotency
         shell: bash
@@ -79,13 +93,20 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/mrx_music_test
         run: |
           set -euo pipefail
-          cargo test --test api_integration postgres_migrations_and_streak_party_persistence -- --exact --nocapture 2>&1 | tee -a /tmp/rust-test.log
+          cargo test --locked --test api_integration postgres_migrations_and_streak_party_persistence -- --exact --nocapture 2>&1 | tee -a /tmp/rust-test.log
 
       - name: Release build check
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --release 2>&1 | tee /tmp/rust-release-build.log
+          cargo build --locked --release 2>&1 | tee /tmp/rust-release-build.log
+
+      - name: Test Docker build with committed Cargo.lock
+        if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t mrx-music-backend:ci . 2>&1 | tee /tmp/rust-docker-build.log
 
       - name: Upload CI logs on failure
         if: failure()
