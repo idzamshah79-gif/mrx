@@ -229,7 +229,9 @@ class MrxMusicApplication : Application(), SingletonImageLoader.Factory, Configu
         }
         recordInit.join()
         com.mrx.music.db.LocalLibraryRepository.init(this)
-        com.mrx.music.db.LocalLibraryRepository.syncOfflinePlaylists(OfflinePlaylists.playlists.value)
+        com.mrx.music.db.LocalLibraryRepository.syncOfflinePlaylists(
+            com.mrx.music.data.OfflinePlaylists.playlists.value,
+        )
         com.mrx.music.db.LocalLibraryRepository.syncLocalPlaylists(
             com.mrx.music.data.spotify.LocalPlaylistStore.playlists.value,
         )
