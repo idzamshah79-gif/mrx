@@ -68,9 +68,7 @@ impl PresenceTracker {
     pub fn ping(&self, id: &str, platform: Platform, now_ms: i64) {
         let mut seen = self.seen.lock().expect("presence mutex poisoned");
         let normalized = id.to_ascii_lowercase();
-        if !seen.contains_key(&normalized)
-            && self.max_entries > 0
-            && seen.len() >= self.max_entries
+        if !seen.contains_key(&normalized) && self.max_entries > 0 && seen.len() >= self.max_entries
         {
             return;
         }

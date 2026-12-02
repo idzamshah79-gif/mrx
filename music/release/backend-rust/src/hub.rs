@@ -34,7 +34,12 @@ impl Hub {
         }
     }
 
-    pub fn attach(&self, code: &str, member_id: &str, conn_id: u64) -> mpsc::Receiver<OutboundFrame> {
+    pub fn attach(
+        &self,
+        code: &str,
+        member_id: &str,
+        conn_id: u64,
+    ) -> mpsc::Receiver<OutboundFrame> {
         let (tx, rx) = mpsc::channel(64);
         let prev = {
             let mut rooms = self.rooms.write().expect("hub rwlock poisoned");

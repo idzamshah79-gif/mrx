@@ -10,6 +10,7 @@ on:
     paths:
       - 'music/release/**'
       - '.github/workflows/check.yml'
+  workflow_dispatch:
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}

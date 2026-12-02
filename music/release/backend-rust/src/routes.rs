@@ -76,8 +76,7 @@ impl AppState {
             Some(pool) => IdempotencyStore::postgres(pool.clone()),
             None => IdempotencyStore::in_memory(),
         };
-        let presence_window_ms =
-            (cfg.presence_interval_sec as i64 + cfg.presence_grace_sec) * 1000;
+        let presence_window_ms = (cfg.presence_interval_sec as i64 + cfg.presence_grace_sec) * 1000;
 
         Self {
             create_limiter: Arc::new(IpRateLimiter::new(
@@ -170,7 +169,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/invite/:code", get(handle_invite_landing))
         .route("/ws/parties/:code", get(handle_websocket))
         .layer(DefaultBodyLimit::max(body_cap))
-        .layer(middleware::from_fn_with_state(state.clone(), cors_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            cors_middleware,
+        ))
         .with_state(state)
 }
 
@@ -232,11 +234,7 @@ async fn heartbeat_pass(state: &AppState) {
     }
 }
 
-async fn cors_middleware(
-    State(state): State<AppState>,
-    req: Request,
-    next: Next,
-) -> Response {
+async fn cors_middleware(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let origin = req
         .headers()
         .get(header::ORIGIN)
@@ -257,7 +255,11 @@ async fn cors_middleware(
     }
 
     let mut res = next.run(req).await;
-    if allowed && !res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN) {
+    if allowed
+        && !res
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    {
         apply_cors_headers(res.headers_mut(), &origin);
     }
     res
@@ -321,7 +323,10 @@ fn parse_json_body<T: DeserializeOwned>(bytes: &Bytes, max_bytes: usize) -> Resu
 }
 
 fn parse_bearer_token(headers: &HeaderMap) -> String {
-    let Some(raw) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) else {
+    let Some(raw) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    else {
         return String::new();
     };
     let mut parts = raw.splitn(2, ' ');
@@ -488,7 +493,9 @@ async fn handle_presence(
     }
 
     if is_open {
-        state.presence_tracker.ping(&body.id, platform, clock::now_ms());
+        state
+            .presence_tracker
+            .ping(&body.id, platform, clock::now_ms());
     } else {
         state.presence_tracker.close(&body.id);
     }
@@ -609,7 +616,10 @@ async fn handle_create_party(
         )
     };
 
-    state.party_store.persist_snapshot(&snapshot, &state.cfg).await;
+    state
+        .party_store
+        .persist_snapshot(&snapshot, &state.cfg)
+        .await;
 
     let payload = json!({
         "code": code,
@@ -620,7 +630,12 @@ async fn handle_create_party(
     if let Some(key) = idempotency_cache_key("POST", "/api/parties", &headers) {
         state
             .idempotency
-            .save(&key, StatusCode::CREATED.as_u16(), &payload, Duration::from_secs(300))
+            .save(
+                &key,
+                StatusCode::CREATED.as_u16(),
+                &payload,
+                Duration::from_secs(300),
+            )
             .await;
     }
 
@@ -678,7 +693,10 @@ async fn handle_join_party(
         )
     };
 
-    state.party_store.persist_snapshot(&snapshot, &state.cfg).await;
+    state
+        .party_store
+        .persist_snapshot(&snapshot, &state.cfg)
+        .await;
 
     let payload = json!({
         "code": p_code,
@@ -689,17 +707,19 @@ async fn handle_join_party(
     if let Some(key) = idempotency_cache_key("POST", &path_str, &headers) {
         state
             .idempotency
-            .save(&key, StatusCode::OK.as_u16(), &payload, Duration::from_secs(300))
+            .save(
+                &key,
+                StatusCode::OK.as_u16(),
+                &payload,
+                Duration::from_secs(300),
+            )
             .await;
     }
 
     (StatusCode::OK, Json(payload)).into_response()
 }
 
-async fn handle_preview_party(
-    State(state): State<AppState>,
-    Path(code): Path<String>,
-) -> Response {
+async fn handle_preview_party(State(state): State<AppState>, Path(code): Path<String>) -> Response {
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
         Err(err) => return party_error_response(err),
@@ -764,7 +784,10 @@ async fn handle_leave_party(
         (p.code.clone(), member_id, members_frame(&p), p.clone())
     };
 
-    state.party_store.persist_snapshot(&snapshot, &state.cfg).await;
+    state
+        .party_store
+        .persist_snapshot(&snapshot, &state.cfg)
+        .await;
     state.hub.send(
         &p_code,
         &member_id,
@@ -820,7 +843,11 @@ async fn handle_streak_summary(
     headers: HeaderMap,
 ) -> Response {
     let cid = resolve_client_id(&q.client_id, &headers);
-    match state.streak_store.get_summary(&cid, q.tz_offset_minutes).await {
+    match state
+        .streak_store
+        .get_summary(&cid, q.tz_offset_minutes)
+        .await
+    {
         Ok(summary) => (StatusCode::OK, Json(summary)).into_response(),
         Err(err) => streak_error_response("invalid_client_id", err),
     }
@@ -932,7 +959,10 @@ pub fn request_origin_from_parts(
     }
     let mut proto = "http";
     if trust_proxy {
-        if let Some(fp) = headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()) {
+        if let Some(fp) = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+        {
             let first = fp.split(',').next().unwrap_or("").trim();
             if first == "https" || first == "http" {
                 proto = first;
@@ -1006,7 +1036,9 @@ async fn handle_invite_landing(
     let encoded_code = utf8_percent_encode(&code, NON_ALPHANUMERIC).to_string();
     let encoded_origin = utf8_percent_encode(&origin, NON_ALPHANUMERIC).to_string();
     let deep_link = format!("mrx-music://party/{encoded_code}?server={encoded_origin}");
-    let intent_uri = format!("intent://party/{encoded_code}?server={encoded_origin}#Intent;scheme=mrx-music;end");
+    let intent_uri = format!(
+        "intent://party/{encoded_code}?server={encoded_origin}#Intent;scheme=mrx-music;end"
+    );
     let now_playing_html = if title.is_empty() {
         String::new()
     } else {
@@ -1101,9 +1133,7 @@ async fn handle_websocket(
     let max_bytes = state.cfg.websocket_max_bytes;
     ws.protocols([SOCKET_PROTOCOL])
         .max_message_size(max_bytes)
-        .on_upgrade(move |socket| {
-            handle_socket(state, party_arc, member.member_id, socket)
-        })
+        .on_upgrade(move |socket| handle_socket(state, party_arc, member.member_id, socket))
 }
 
 async fn handle_socket(
@@ -1127,16 +1157,15 @@ async fn handle_socket(
         });
         (p.code.clone(), welcome, members_frame(&p), p.clone())
     };
-    state.party_store.persist_snapshot(&snapshot, &state.cfg).await;
+    state
+        .party_store
+        .persist_snapshot(&snapshot, &state.cfg)
+        .await;
 
     let mut rx = state.hub.attach(&code, &member_id, conn_id);
     let (mut sink, mut stream) = socket.split();
 
-    if sink
-        .send(Message::Text(welcome.to_string()))
-        .await
-        .is_err()
-    {
+    if sink.send(Message::Text(welcome.to_string())).await.is_err() {
         state.hub.detach(&code, &member_id, conn_id);
         return;
     }
@@ -1192,7 +1221,10 @@ async fn handle_socket(
         p.mark_connected(&member_id, false);
         (members_frame(&p), p.clone())
     };
-    state.party_store.persist_snapshot(&snap_after, &state.cfg).await;
+    state
+        .party_store
+        .persist_snapshot(&snap_after, &state.cfg)
+        .await;
     state.hub.broadcast(&code, &m_frame_after, None);
 }
 
@@ -1329,7 +1361,10 @@ async fn handle_socket_frame(
     }
 
     if let FollowUp::Persist(snapshot) = follow_up {
-        state.party_store.persist_snapshot(&snapshot, &state.cfg).await;
+        state
+            .party_store
+            .persist_snapshot(&snapshot, &state.cfg)
+            .await;
     }
 }
 
@@ -1447,14 +1482,21 @@ fn apply_control(
                 .unwrap_or("")
                 .to_string();
             if vid.is_empty() {
-                if let Some(idx) = frame.get("index").and_then(|v| v.as_f64()).map(|n| n as isize) {
+                if let Some(idx) = frame
+                    .get("index")
+                    .and_then(|v| v.as_f64())
+                    .map(|n| n as isize)
+                {
                     if idx >= 0 && (idx as usize) < p.playback.queue.len() {
                         vid = p.playback.queue[idx as usize].video_id.clone();
                     }
                 }
             }
             if vid.is_empty() {
-                return Err(("missing_track", "queueRemove requires videoId or index".into()));
+                return Err((
+                    "missing_track",
+                    "queueRemove requires videoId or index".into(),
+                ));
             }
             if !p.playback.remove_upcoming(actor_id, &vid) {
                 return Err(("not_found", "Track is not in the upcoming queue".into()));
@@ -1478,7 +1520,10 @@ fn apply_control(
                 ));
             };
             let vid = frame.get("videoId").and_then(|v| v.as_str());
-            if !p.playback.move_upcoming(actor_id, from_n as isize, to_n as isize, vid) {
+            if !p
+                .playback
+                .move_upcoming(actor_id, from_n as isize, to_n as isize, vid)
+            {
                 return Err(("invalid_move", "Invalid queue move indices".into()));
             }
             Ok(None)
@@ -1537,16 +1582,25 @@ fn apply_control(
                 return Err(("host_only", "Only the host can remove listeners.".into()));
             }
             if target_id.is_empty() || target_id == actor_id {
-                return Err(("invalid_member", "Choose another listener to remove.".into()));
+                return Err((
+                    "invalid_member",
+                    "Choose another listener to remove.".into(),
+                ));
             }
             if p.remove(target_id).is_none() {
-                return Err(("not_found", "That listener is no longer in this party.".into()));
+                return Err((
+                    "not_found",
+                    "That listener is no longer in this party.".into(),
+                ));
             }
             Ok(Some(target_id.to_string()))
         }
         other => {
             warn!(action = %other, "unknown websocket control action");
-            Err(("unknown_action", format!("Unknown control action '{other}'")))
+            Err((
+                "unknown_action",
+                format!("Unknown control action '{other}'"),
+            ))
         }
     }
 }
@@ -1592,11 +1646,7 @@ fn members_frame(p: &crate::party::Party) -> Value {
     })
 }
 
-fn activity_frame(
-    actor_name: &str,
-    action: &str,
-    frame: &serde_json::Map<String, Value>,
-) -> Value {
+fn activity_frame(actor_name: &str, action: &str, frame: &serde_json::Map<String, Value>) -> Value {
     let detail = match action {
         ACTION_SET_TRACK => frame
             .get("track")
@@ -1616,7 +1666,10 @@ fn activity_frame(
                     if arr.len() == 1 {
                         format!("Added \"{first_title}\" to the queue")
                     } else {
-                        format!("Added \"{first_title}\" and {} more to the queue", arr.len() - 1)
+                        format!(
+                            "Added \"{first_title}\" and {} more to the queue",
+                            arr.len() - 1
+                        )
                     }
                 } else {
                     action.to_string()

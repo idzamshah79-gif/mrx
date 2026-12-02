@@ -361,13 +361,27 @@ impl PlaybackState {
         true
     }
 
-    pub fn step(&mut self, member_id: &str, delta: isize, member_name: &str, play_lead_ms: i64) -> bool {
+    pub fn step(
+        &mut self,
+        member_id: &str,
+        delta: isize,
+        member_name: &str,
+        play_lead_ms: i64,
+    ) -> bool {
         let target = self.queue_index + delta;
         if target < 0 || (target as usize) >= self.queue.len() {
             return false;
         }
         let track = self.queue[target as usize].clone();
-        self.set_track(member_id, track, 0, true, Some(target), member_name, play_lead_ms);
+        self.set_track(
+            member_id,
+            track,
+            0,
+            true,
+            Some(target),
+            member_name,
+            play_lead_ms,
+        );
         true
     }
 
@@ -416,11 +430,13 @@ impl Default for PlaybackState {
 
 fn nearest_index_of(queue: &[Track], video_id: &str, around: isize) -> isize {
     let next_i = around + 1;
-    if next_i >= 0 && (next_i as usize) < queue.len() && queue[next_i as usize].video_id == video_id {
+    if next_i >= 0 && (next_i as usize) < queue.len() && queue[next_i as usize].video_id == video_id
+    {
         return next_i;
     }
     let prev_i = around - 1;
-    if prev_i >= 0 && (prev_i as usize) < queue.len() && queue[prev_i as usize].video_id == video_id {
+    if prev_i >= 0 && (prev_i as usize) < queue.len() && queue[prev_i as usize].video_id == video_id
+    {
         return prev_i;
     }
     let mut best: isize = -1;
@@ -593,7 +609,8 @@ impl Party {
             frame_budget: frame_rps,
             frame_budget_at_ms: now,
         };
-        self.members.insert(member.member_id.clone(), member.clone());
+        self.members
+            .insert(member.member_id.clone(), member.clone());
         self.touch();
         Ok(member)
     }
@@ -639,7 +656,11 @@ impl Party {
         Ok(())
     }
 
-    pub fn set_host_only_control(&mut self, actor_id: &str, enabled: bool) -> Result<(), PartyError> {
+    pub fn set_host_only_control(
+        &mut self,
+        actor_id: &str,
+        enabled: bool,
+    ) -> Result<(), PartyError> {
         let is_host = self.members.get(actor_id).is_some_and(|m| m.is_host);
         if !is_host {
             return Err(PartyError::new(
@@ -782,7 +803,11 @@ impl Party {
 
     pub fn to_wire(&self) -> Value {
         let now = clock::now_ms();
-        let members: Vec<Value> = self.ordered_members().into_iter().map(Member::to_wire).collect();
+        let members: Vec<Value> = self
+            .ordered_members()
+            .into_iter()
+            .map(Member::to_wire)
+            .collect();
         json!({
             "code": self.code,
             "createdAtMs": self.created_at_ms,
@@ -873,7 +898,11 @@ impl PartyStore {
                 return Ok(arc);
             }
         }
-        Err(PartyError::new(404, "no_such_party", "No party with that code."))
+        Err(PartyError::new(
+            404,
+            "no_such_party",
+            "No party with that code.",
+        ))
     }
 
     pub async fn find(&self, code: &str) -> Option<Arc<Mutex<Party>>> {
@@ -967,14 +996,13 @@ impl PartyStore {
     }
 
     async fn load_from_postgres(&self, pool: &PgPool, code: &str) -> Option<Party> {
-        let row = sqlx::query(
-            "SELECT state_json FROM parties WHERE code = $1 AND expires_at > NOW()",
-        )
-        .bind(code)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()?;
+        let row =
+            sqlx::query("SELECT state_json FROM parties WHERE code = $1 AND expires_at > NOW()")
+                .bind(code)
+                .fetch_optional(pool)
+                .await
+                .ok()
+                .flatten()?;
         let val: Value = row.try_get("state_json").ok()?;
         let mut party: Party = serde_json::from_value(val).ok()?;
         let now = clock::now_ms();
@@ -992,7 +1020,9 @@ impl PartyStore {
     pub async fn sweep(&self, now_ms: i64, cfg: &AppConfig) -> Vec<Arc<Mutex<Party>>> {
         let entries: Vec<(String, Arc<Mutex<Party>>)> = {
             let map = self.parties.read().await;
-            map.iter().map(|(k, v)| (k.clone(), Arc::clone(v))).collect()
+            map.iter()
+                .map(|(k, v)| (k.clone(), Arc::clone(v)))
+                .collect()
         };
         let mut changed = Vec::new();
         let mut expired_codes = Vec::new();

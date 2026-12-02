@@ -26,15 +26,13 @@ impl std::fmt::Display for StreakError {
                 f,
                 "clientId must be 3-64 alphanumeric/hyphen/underscore characters"
             ),
-            Self::InvalidSession => write!(
-                f,
-                "sessionId must be non-empty and at most 128 characters"
-            ),
+            Self::InvalidSession => {
+                write!(f, "sessionId must be non-empty and at most 128 characters")
+            }
             Self::InvalidSeconds => write!(f, "listenedSeconds must be between 1 and 86400"),
-            Self::InvalidDate => write!(
-                f,
-                "localDate must match YYYY-MM-DD within +/- 1 day of UTC"
-            ),
+            Self::InvalidDate => {
+                write!(f, "localDate must match YYYY-MM-DD within +/- 1 day of UTC")
+            }
             Self::InvalidMonth => write!(f, "month must be YYYY-MM"),
             Self::Storage(e) => write!(f, "database error: {e}"),
         }
@@ -139,7 +137,11 @@ pub struct StreakStore {
 
 impl StreakStore {
     pub fn new_in_memory(threshold_seconds: i32, daily_goal_seconds: i32) -> Self {
-        let thresh = if threshold_seconds <= 0 { 60 } else { threshold_seconds };
+        let thresh = if threshold_seconds <= 0 {
+            60
+        } else {
+            threshold_seconds
+        };
         let goal = daily_goal_seconds.max(thresh);
         Self {
             threshold_seconds: thresh,
@@ -150,7 +152,11 @@ impl StreakStore {
     }
 
     pub fn new_postgres(pool: PgPool, threshold_seconds: i32, daily_goal_seconds: i32) -> Self {
-        let thresh = if threshold_seconds <= 0 { 60 } else { threshold_seconds };
+        let thresh = if threshold_seconds <= 0 {
+            60
+        } else {
+            threshold_seconds
+        };
         let goal = daily_goal_seconds.max(thresh);
         Self {
             threshold_seconds: thresh,
@@ -189,8 +195,7 @@ impl StreakStore {
         }
 
         let now = self.now_utc();
-        let activity_date =
-            resolve_local_date(now, &req.local_date, req.timezone_offset_minutes)?;
+        let activity_date = resolve_local_date(now, &req.local_date, req.timezone_offset_minutes)?;
         let track_id = req
             .track_id
             .as_deref()
@@ -203,7 +208,8 @@ impl StreakStore {
                 let deduplicated = {
                     let mut guard = map.lock().expect("streak mutex poisoned");
                     if !guard.contains_key(&client_id) && guard.len() >= MAX_TRACKED_CLIENTS {
-                        let summary = self.build_summary(&client_id, None, now, req.timezone_offset_minutes);
+                        let summary =
+                            self.build_summary(&client_id, None, now, req.timezone_offset_minutes);
                         return Ok(CheckInResult {
                             accepted: false,
                             deduplicated: false,
@@ -222,7 +228,8 @@ impl StreakStore {
                             }
                         }
                         let bucket = rec.days.entry(activity_date).or_default();
-                        bucket.seconds = (bucket.seconds + req.listened_seconds).min(MAX_SESSION_SECONDS);
+                        bucket.seconds =
+                            (bucket.seconds + req.listened_seconds).min(MAX_SESSION_SECONDS);
                         bucket.check_ins += 1;
                         false
                     }
@@ -234,7 +241,12 @@ impl StreakStore {
                 Ok(CheckInResult {
                     accepted: true,
                     deduplicated,
-                    summary: self.build_summary(&client_id, days.as_ref(), now, req.timezone_offset_minutes),
+                    summary: self.build_summary(
+                        &client_id,
+                        days.as_ref(),
+                        now,
+                        req.timezone_offset_minutes,
+                    ),
                 })
             }
             Backend::Postgres(pool) => {
@@ -384,7 +396,11 @@ impl StreakStore {
         })
     }
 
-    pub async fn leaderboard(&self, limit: i32, tz_offset_min: i32) -> Result<Vec<LeaderboardEntry>, StreakError> {
+    pub async fn leaderboard(
+        &self,
+        limit: i32,
+        tz_offset_min: i32,
+    ) -> Result<Vec<LeaderboardEntry>, StreakError> {
         let clamped_limit = limit.clamp(1, 50) as usize;
         let today = local_today(self.now_utc(), tz_offset_min);
         let mut entries = Vec::new();
@@ -415,10 +431,18 @@ impl StreakStore {
 
                 let mut grouped: HashMap<String, HashMap<NaiveDate, DayBucket>> = HashMap::new();
                 for row in rows {
-                    let cid: String = row.try_get("client_id").map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let date: NaiveDate = row.try_get("activity_date").map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let secs: i32 = row.try_get("listened_seconds").map_err(|e| StreakError::Storage(e.to_string()))?;
-                    let check_ins: i32 = row.try_get("check_ins").map_err(|e| StreakError::Storage(e.to_string()))?;
+                    let cid: String = row
+                        .try_get("client_id")
+                        .map_err(|e| StreakError::Storage(e.to_string()))?;
+                    let date: NaiveDate = row
+                        .try_get("activity_date")
+                        .map_err(|e| StreakError::Storage(e.to_string()))?;
+                    let secs: i32 = row
+                        .try_get("listened_seconds")
+                        .map_err(|e| StreakError::Storage(e.to_string()))?;
+                    let check_ins: i32 = row
+                        .try_get("check_ins")
+                        .map_err(|e| StreakError::Storage(e.to_string()))?;
                     grouped.entry(cid).or_default().insert(
                         date,
                         DayBucket {
@@ -468,9 +492,15 @@ impl StreakStore {
 
         let mut map = HashMap::with_capacity(rows.len());
         for row in rows {
-            let d: NaiveDate = row.try_get("activity_date").map_err(|e| StreakError::Storage(e.to_string()))?;
-            let seconds: i32 = row.try_get("listened_seconds").map_err(|e| StreakError::Storage(e.to_string()))?;
-            let check_ins: i32 = row.try_get("check_ins").map_err(|e| StreakError::Storage(e.to_string()))?;
+            let d: NaiveDate = row
+                .try_get("activity_date")
+                .map_err(|e| StreakError::Storage(e.to_string()))?;
+            let seconds: i32 = row
+                .try_get("listened_seconds")
+                .map_err(|e| StreakError::Storage(e.to_string()))?;
+            let check_ins: i32 = row
+                .try_get("check_ins")
+                .map_err(|e| StreakError::Storage(e.to_string()))?;
             map.insert(d, DayBucket { seconds, check_ins });
         }
         Ok(map)
@@ -623,8 +653,12 @@ fn resolve_local_date(
     if trimmed.len() != 10 {
         return Err(StreakError::InvalidDate);
     }
-    let parsed = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").map_err(|_| StreakError::InvalidDate)?;
-    let parsed_utc = parsed.and_hms_opt(0, 0, 0).expect("valid midnight").and_utc();
+    let parsed =
+        NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").map_err(|_| StreakError::InvalidDate)?;
+    let parsed_utc = parsed
+        .and_hms_opt(0, 0, 0)
+        .expect("valid midnight")
+        .and_utc();
     let diff_hours = (now - parsed_utc).num_seconds() as f64 / 3600.0;
     if !(-36.0..=48.0).contains(&diff_hours) {
         return Err(StreakError::InvalidDate);

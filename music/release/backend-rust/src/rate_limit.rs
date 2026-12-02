@@ -208,7 +208,10 @@ mod tests {
             forwarded_client_ip("1.2.3.4, 203.0.113.9"),
             Some("203.0.113.9".into())
         );
-        assert_eq!(forwarded_client_ip("spoof, 198.51.100.7"), Some("198.51.100.7".into()));
+        assert_eq!(
+            forwarded_client_ip("spoof, 198.51.100.7"),
+            Some("198.51.100.7".into())
+        );
         assert_eq!(forwarded_client_ip("198.51.100.7, notanip"), None);
     }
 
