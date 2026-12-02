@@ -67,8 +67,8 @@ Selected conservative defaults tailored for Render Free single-instance (`numIns
 
 ## 4. Streak Leaderboard Indexing & SQL Aggregation (`6`)
 
-- Migration `0002_security_and_concurrency.sql` adds `CREATE INDEX IF NOT EXISTS idx_streak_days_secs_client_date ON streak_days (secs DESC, client_date, client_id)`.
-- Replaced in-memory full-table row loading with `streak::leaderboard_page` (`src/streak.rs` lines 407–511): PostgreSQL CTE calculates consecutive-day streak lengths (gaps-and-islands via `ROW_NUMBER()`), sums qualified active seconds, computes `SHA256` anonymized handles in SQL, orders deterministically (`streak_days DESC, total_secs DESC, longest_streak DESC, client_id ASC`), and applies clamped `LIMIT $4` (`1..=50`) and `OFFSET $5` (`0..=500`).
+- Migration `0002_security_and_concurrency.sql` adds `CREATE INDEX IF NOT EXISTS idx_streak_days_secs_client_date ON streak_days (listened_seconds, client_id, activity_date)`.
+- Replaced in-memory full-table row loading with `streak::leaderboard_page` (`src/streak.rs` lines 407–511): PostgreSQL CTE calculates consecutive-day streak lengths (gaps-and-islands via `ROW_NUMBER()`), sums qualified active seconds (`listened_seconds >= threshold`), computes `SHA256` anonymized handles in SQL, orders deterministically (`current_streak DESC, longest_streak DESC, total_listening_days DESC, handle ASC`), and applies clamped `LIMIT $4` (`1..=50`) and `OFFSET $5` (`0..=500`).
 - Route `LeaderboardQuery` (`src/routes.rs` lines 970–978) exposes optional `limit` and `offset` while preserving `{ "entries": [...] }` backward compatibility.
 - **Verification:** `streak::tests::leaderboard_enforces_deterministic_ordering_limits_and_pagination` (`ok`) and `postgres_migrations_and_streak_party_persistence` (`ok`) on SHA `4d373fc`.
 

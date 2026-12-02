@@ -73,7 +73,7 @@
 ## 4. Database & API Compatibility Summary
 
 ### Migration `0002_security_and_concurrency.sql` Compatibility
-- Uses `ADD COLUMN IF NOT EXISTS snapshot_seq BIGINT NOT NULL DEFAULT 0` on `parties` and `CREATE INDEX IF NOT EXISTS idx_streak_days_secs_client_date ON streak_days (secs DESC, client_date, client_id)`.
+- Uses `ADD COLUMN IF NOT EXISTS snapshot_seq BIGINT NOT NULL DEFAULT 0` on `parties` and `CREATE INDEX IF NOT EXISTS idx_streak_days_secs_client_date ON streak_days (listened_seconds, client_id, activity_date)`.
 - Non-destructive and idempotent: verified in CI by executing `postgres_migrations_and_streak_party_persistence` twice consecutively against `postgres:16-alpine` (PostgreSQL `16.16`).
 - Existing `parties.state_json` rows that still contain legacy `"token"` strings are **not** rewritten or wiped in-place; deserializing into `Member.token` remains supported in memory for legacy compatibility while new snapshot writes exclude `"token"` and `"token_hash"`. Separate optional SQL cleanup guidance is documented in `SECURITY_REMEDIATION_REPORT.md`.
 
@@ -84,7 +84,7 @@
 ### API Contract Compatibility
 - `GET /api/v1/streak/leaderboard` retains its `{ "entries": [...] }` response schema while adding optional `?limit=` (clamped `1..=50`) and `?offset=` (clamped `0..=500`, default `0`).
 - HTTP `503` responses preserve JSON structure with generic message `"Service temporarily unavailable."` and `requestId` (echoed in `X-Request-Id`), replacing leaked `sqlx::Error` text.
-- Expired party requests on `GET /api/parties/:code`, `DELETE /api/parties/:code`, and WebSocket upgrade now return `401` (`code: "party_expired"`) consistently alongside host/member control checks.
+- Expired party requests on `GET /api/parties/:code`, `POST /api/parties/:code/leave`, and WebSocket upgrade now return `401` (`code: "party_expired"`) consistently alongside host/member control checks.
 
 ---
 
