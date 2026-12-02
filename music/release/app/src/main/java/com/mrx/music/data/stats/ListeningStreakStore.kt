@@ -73,7 +73,7 @@ object StreakPolicy {
         var run = 0
         var prev: LocalDate? = null
         for (date in qualifyingDates) {
-            run = if (prev != null && prev.plusDays(1) == date) run + 1 else 1
+            run = if (prev?.plusDays(1) == date) run + 1 else 1
             if (run > longest) longest = run
             prev = date
         }
@@ -85,7 +85,7 @@ object StreakPolicy {
         }
         var current = 0
         if (anchor != null) {
-            var cursor = anchor
+            var cursor: LocalDate = anchor
             while ((parsed[cursor] ?: 0L) >= QUALIFY_MS) {
                 current++
                 cursor = cursor.minusDays(1)

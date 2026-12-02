@@ -63,7 +63,11 @@ jobs:
           mkdir -p ~/.android
           echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
 
-      - run: chmod +x gradlew
+      - name: Grant execute permission for gradlew & tune CI JVM heap
+        run: |
+          sed -i 's/-Xmx1536m -XX:MaxMetaspaceSize=512m/-Xmx4096m -XX:MaxMetaspaceSize=1024m/' gradle.properties
+          echo "kotlin.daemon.jvmargs=-Xmx3072m" >> gradle.properties
+          chmod +x gradlew
 
       - name: Build the TV dev APK
         run: ./gradlew :tv:assembleDevDebug

@@ -3295,7 +3295,7 @@ private fun MrxMusicApp(
                         } else if (pageRoute == AppRoute.Chords) {
                             ChordsScreen(
                                 song = player.song,
-                                positionMs = player.position,
+                                positionMs = player.position.positionMs,
                                 durationMs = player.durationMs,
                                 isPlaying = player.isPlaying,
                                 contentPadding = listPadding,
@@ -4560,7 +4560,7 @@ private fun MrxMusicApp(
                         playerSheetMotion::open
                     },
                     onBlockedControl = showHostOnlyNotice,
-                    autoMixArtwork = miniArtwork,
+                    autoMixArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex),
                 )
 
         }
