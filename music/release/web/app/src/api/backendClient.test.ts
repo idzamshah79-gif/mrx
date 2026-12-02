@@ -5,6 +5,7 @@ import {
   BackendApiError,
   backendWebSocketUrl,
   configureBackendClient,
+  DEFAULT_RENDER_BACKEND_URL,
   probeBackendHealth,
   requestBackendJson,
   sanitizeBackendUrl,
@@ -14,17 +15,17 @@ import {
 describe('centralized Web backendClient', () => {
   afterEach(() => {
     localStorage.clear();
-    configureBackendClient({ primaryUrl: 'https://mrx-music-party.onrender.com', failoverEnabled: false });
+    configureBackendClient({ primaryUrl: DEFAULT_RENDER_BACKEND_URL, failoverEnabled: false });
   });
 
   it('enforces HTTPS for non-loopback URLs and builds WebSocket URLs safely', () => {
-    expect(sanitizeBackendUrl('http://mrx-music-party.onrender.com', false)).toBeNull();
-    expect(sanitizeBackendUrl('https://mrx-music-party.onrender.com/', false)).toBe(
-      'https://mrx-music-party.onrender.com',
+    expect(sanitizeBackendUrl('http://mrx-music-rust-backend.onrender.com', false)).toBeNull();
+    expect(sanitizeBackendUrl(`${DEFAULT_RENDER_BACKEND_URL}/`, false)).toBe(
+      DEFAULT_RENDER_BACKEND_URL,
     );
     expect(sanitizeBackendUrl('http://127.0.0.1:8000/', true)).toBe('http://127.0.0.1:8000');
-    expect(backendWebSocketUrl('https://mrx-music-party.onrender.com', '/ws/parties/ABC123')).toBe(
-      'wss://mrx-music-party.onrender.com/ws/parties/ABC123',
+    expect(backendWebSocketUrl(DEFAULT_RENDER_BACKEND_URL, '/ws/parties/ABC123')).toBe(
+      'wss://mrx-music-rust-backend.onrender.com/ws/parties/ABC123',
     );
   });
 
@@ -35,7 +36,7 @@ describe('centralized Web backendClient', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ accepted: true }), { status: 200 }));
 
     configureBackendClient({
-      primaryUrl: 'https://mrx-music-party.onrender.com',
+      primaryUrl: DEFAULT_RENDER_BACKEND_URL,
       failoverEnabled: false,
       fetchImpl: fetchMock,
     });
@@ -63,7 +64,7 @@ describe('centralized Web backendClient', () => {
         .fn<typeof fetch>()
         .mockResolvedValue(new Response(JSON.stringify({ error: 'rejected', message: 'Denied' }), { status }));
       configureBackendClient({
-        primaryUrl: 'https://mrx-music-party.onrender.com',
+        primaryUrl: DEFAULT_RENDER_BACKEND_URL,
         secondaryUrl: 'https://backup.example.com',
         failoverEnabled: true,
         fetchImpl: fetchMock,
@@ -78,13 +79,13 @@ describe('centralized Web backendClient', () => {
 
   it('rejects empty responses and invalid JSON cleanly', async () => {
     const emptyFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 200 }));
-    configureBackendClient({ primaryUrl: 'https://mrx-music-party.onrender.com', fetchImpl: emptyFetch });
+    configureBackendClient({ primaryUrl: DEFAULT_RENDER_BACKEND_URL, fetchImpl: emptyFetch });
     await expect(
       requestBackendJson('/api/v1/app/version', { maxAttempts: 1, initialBackoffMs: 0 }),
     ).rejects.toMatchObject({ code: 'empty_response' });
 
     const invalidFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response('{bad-json', { status: 200 }));
-    configureBackendClient({ primaryUrl: 'https://mrx-music-party.onrender.com', fetchImpl: invalidFetch });
+    configureBackendClient({ primaryUrl: DEFAULT_RENDER_BACKEND_URL, fetchImpl: invalidFetch });
     await expect(
       requestBackendJson('/api/v1/app/version', { maxAttempts: 1, initialBackoffMs: 0 }),
     ).rejects.toBeInstanceOf(BackendApiError);
@@ -107,13 +108,13 @@ describe('centralized Web backendClient', () => {
         { status: 200 },
       ),
     );
-    configureBackendClient({ primaryUrl: 'https://mrx-music-party.onrender.com', fetchImpl: healthFetch });
+    configureBackendClient({ primaryUrl: DEFAULT_RENDER_BACKEND_URL, fetchImpl: healthFetch });
     expect(await probeBackendHealth()).toBe(true);
     expect(useBackendStatus.getState().identity?.backend).toBe('rust');
-    expect(activeBackendBaseUrl()).toBe('https://mrx-music-party.onrender.com');
+    expect(activeBackendBaseUrl()).toBe(DEFAULT_RENDER_BACKEND_URL);
 
     const failFetch = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network down'));
-    configureBackendClient({ primaryUrl: 'https://mrx-music-party.onrender.com', fetchImpl: failFetch });
+    configureBackendClient({ primaryUrl: DEFAULT_RENDER_BACKEND_URL, fetchImpl: failFetch });
     await expect(
       requestBackendJson('/api/time', { maxAttempts: 1, initialBackoffMs: 0 }),
     ).rejects.toMatchObject({ isOffline: true, code: 'unreachable' });

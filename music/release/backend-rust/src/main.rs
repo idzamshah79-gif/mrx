@@ -1,9 +1,10 @@
 use mrx_music_backend::config::AppConfig;
+use mrx_music_backend::db::init_database_graceful;
 use mrx_music_backend::routes::{build_router, spawn_background_tasks, AppState};
-use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
-use std::time::Duration;
-use tracing::{info, warn};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -16,33 +17,15 @@ async fn main() {
         .init();
 
     let cfg = AppConfig::from_env();
-    let pg_pool = match &cfg.database_url {
-        Some(url) => {
-            info!(
-                backend_id = %cfg.backend_id,
-                role = %cfg.backend_role,
-                "connecting to PostgreSQL database pool"
-            );
-            let pool = PgPoolOptions::new()
-                .max_connections(cfg.db_max_connections)
-                .acquire_timeout(Duration::from_secs(cfg.db_connect_timeout_sec))
-                .connect(url)
-                .await
-                .expect("failed to connect to PostgreSQL DATABASE_URL");
-
-            sqlx::migrate!("./migrations")
-                .run(&pool)
-                .await
-                .expect("failed to execute PostgreSQL migrations");
-
-            info!("PostgreSQL migrations verified successfully");
-            Some(pool)
-        }
+    let (pg_pool, db_ready) = match init_database_graceful(&cfg).await {
+        Some(handle) => (Some(handle.pool), handle.migrations_ready),
         None => {
-            warn!(
-                "DATABASE_URL is not set; running with ephemeral in-memory storage (set DATABASE_URL to enable Neon/PostgreSQL persistence)"
-            );
-            None
+            if cfg.database_url.is_none() {
+                tracing::warn!(
+                    "DATABASE_URL is not set; running with ephemeral in-memory storage (set DATABASE_URL to enable Neon/PostgreSQL persistence)"
+                );
+            }
+            (None, Arc::new(AtomicBool::new(cfg.database_url.is_none())))
         }
     };
 
@@ -51,7 +34,8 @@ async fn main() {
     let backend_role = cfg.backend_role.clone();
     let backend_version = cfg.backend_version.clone();
 
-    let state = AppState::new(cfg, pg_pool);
+    let mut state = AppState::new(cfg, pg_pool);
+    state.set_db_ready(db_ready);
     spawn_background_tasks(state.clone());
 
     let app = build_router(state);

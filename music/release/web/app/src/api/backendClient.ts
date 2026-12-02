@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { config } from '@/config';
 
-export const DEFAULT_RENDER_BACKEND_URL = 'https://mrx-music-party.onrender.com';
+export const DEFAULT_RENDER_BACKEND_URL = 'https://mrx-music-rust-backend.onrender.com';
 const CACHE_STORAGE_KEY = 'mrx-music:active-backend-url';
 const NON_RETRYABLE_4XX = new Set([400, 401, 403, 404, 409, 422]);
 

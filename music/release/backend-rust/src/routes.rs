@@ -17,8 +17,8 @@ use crate::rate_limit::{client_ip, IdempotencyStore, IpRateLimiter};
 use crate::streak::{CheckInRequest, StreakError, StreakStore};
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -31,13 +31,20 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use std::collections::HashSet;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
+use tower_http::timeout::TimeoutLayer;
+use tower_http::trace::TraceLayer;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 const SOCKET_PROTOCOL: &str = "mrxmusic.v1";
 const SOCKET_TOKEN_PREFIX: &str = "mrxmusic.token.";
+static X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
+
+#[derive(Clone, Debug)]
+pub struct RequestId(pub String);
 
 #[derive(Clone)]
 pub struct AppState {
@@ -46,6 +53,7 @@ pub struct AppState {
     pub public_origin_override: Arc<RwLock<Option<String>>>,
     pub trust_proxy_override: Arc<RwLock<Option<bool>>>,
     pub pg_pool: Option<PgPool>,
+    pub db_ready: Arc<AtomicBool>,
     pub party_store: PartyStore,
     pub streak_store: StreakStore,
     pub hub: Arc<Hub>,
@@ -102,6 +110,7 @@ impl AppState {
             public_origin_override: Arc::new(RwLock::new(None)),
             trust_proxy_override: Arc::new(RwLock::new(None)),
             cfg: Arc::new(cfg),
+            db_ready: Arc::new(AtomicBool::new(true)),
             pg_pool,
             party_store,
             streak_store,
@@ -109,6 +118,10 @@ impl AppState {
             idempotency,
             next_conn_id: Arc::new(AtomicU64::new(1)),
         }
+    }
+
+    pub fn set_db_ready(&mut self, ready: Arc<AtomicBool>) {
+        self.db_ready = ready;
     }
 
     pub fn is_allowed_origin(&self, origin: &str) -> bool {
@@ -147,6 +160,22 @@ impl AppState {
 
 pub fn build_router(state: AppState) -> Router {
     let body_cap = state.cfg.request_max_bytes.saturating_mul(4).max(64 * 1024);
+    let timeout_dur = Duration::from_secs(state.cfg.request_timeout_sec);
+    let trace_layer = TraceLayer::new_for_http().make_span_with(|req: &Request| {
+        let req_id = req
+            .extensions()
+            .get::<RequestId>()
+            .map(|r| r.0.as_str())
+            .unwrap_or("-");
+        // Record only method, normalized path, and correlation ID; never log query params or auth headers.
+        tracing::info_span!(
+            "http_request",
+            method = %req.method(),
+            path = %req.uri().path(),
+            request_id = %req_id
+        )
+    });
+
     Router::new()
         .route("/", get(handle_root))
         .route("/healthz", get(handle_healthz))
@@ -173,7 +202,38 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             cors_middleware,
         ))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            timeout_dur,
+        ))
+        .layer(trace_layer)
+        .layer(middleware::from_fn(request_id_middleware))
         .with_state(state)
+}
+
+fn sanitize_incoming_request_id(headers: &HeaderMap) -> String {
+    if let Some(raw) = headers.get(&X_REQUEST_ID).and_then(|v| v.to_str().ok()) {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty()
+            && trimmed.len() <= 64
+            && trimmed
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return trimmed.to_string();
+        }
+    }
+    Uuid::new_v4().to_string()
+}
+
+async fn request_id_middleware(mut req: Request, next: Next) -> Response {
+    let req_id = sanitize_incoming_request_id(req.headers());
+    req.extensions_mut().insert(RequestId(req_id.clone()));
+    let mut res = next.run(req).await;
+    if let Ok(val) = HeaderValue::from_str(&req_id) {
+        res.headers_mut().insert(X_REQUEST_ID.clone(), val);
+    }
+    res
 }
 
 pub fn spawn_background_tasks(state: AppState) {
@@ -291,8 +351,19 @@ fn json_error(status: StatusCode, err_code: &str, msg: &str) -> Response {
         .into_response()
 }
 
-fn party_error_response(err: PartyError) -> Response {
+fn party_error_response(err: PartyError, req_id: &str) -> Response {
     let status = StatusCode::from_u16(err.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    if status == StatusCode::SERVICE_UNAVAILABLE && err.code == "db_error" {
+        return (
+            status,
+            Json(json!({
+                "error": "db_error",
+                "message": "Service temporarily unavailable.",
+                "requestId": req_id,
+            })),
+        )
+            .into_response();
+    }
     json_error(status, &err.code, &err.message)
 }
 
@@ -385,13 +456,20 @@ async fn handle_root(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn handle_healthz(State(state): State<AppState>) -> Response {
     let db_configured = state.pg_pool.is_some();
-    let db_healthy = match &state.pg_pool {
-        Some(pool) => sqlx::query_scalar::<_, i32>("SELECT 1")
+    let db_ping_ok = match &state.pg_pool {
+        Some(pool) => match sqlx::query_scalar::<_, i32>("SELECT 1")
             .fetch_one(pool)
             .await
-            .is_ok(),
+        {
+            Ok(_) => true,
+            Err(err) => {
+                warn!(error = %err, "healthz database ping failed");
+                false
+            }
+        },
         None => true,
     };
+    let db_healthy = db_ping_ok && state.db_ready.load(Ordering::Acquire);
 
     let status = if db_healthy {
         StatusCode::OK
@@ -543,6 +621,7 @@ async fn handle_live_badge(State(state): State<AppState>) -> Response {
 
 async fn handle_create_party(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     connect_info: Option<ConnectInfo<SocketAddr>>,
     headers: HeaderMap,
     bytes: Bytes,
@@ -582,7 +661,7 @@ async fn handle_create_party(
         .await
     {
         Ok(p) => p,
-        Err(err) => return party_error_response(err),
+        Err(err) => return party_error_response(err, &req_id.0),
     };
 
     let (code, token, you_wire, party_wire, snapshot) = {
@@ -604,7 +683,7 @@ async fn handle_create_party(
                 let c = p.code.clone();
                 drop(p);
                 state.party_store.drop_party(&c).await;
-                return party_error_response(err);
+                return party_error_response(err, &req_id.0);
             }
         };
         (
@@ -616,10 +695,14 @@ async fn handle_create_party(
         )
     };
 
-    state
+    if let Err(err) = state
         .party_store
         .persist_snapshot(&snapshot, &state.cfg)
-        .await;
+        .await
+    {
+        state.party_store.drop_party(&code).await;
+        return party_error_response(err, &req_id.0);
+    }
 
     let payload = json!({
         "code": code,
@@ -644,6 +727,7 @@ async fn handle_create_party(
 
 async fn handle_join_party(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Path(code): Path<String>,
     headers: HeaderMap,
     bytes: Bytes,
@@ -666,12 +750,27 @@ async fn handle_join_party(
 
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
-        Err(err) => return party_error_response(err),
+        Err(err) => return party_error_response(err, &req_id.0),
     };
 
     let bearer = parse_bearer_token(&headers);
-    let (p_code, token, you_wire, party_wire, snapshot) = {
+    let (p_code, token, you_wire, party_wire, snapshot, before_party) = {
         let mut p = party_arc.lock().await;
+        if p.is_expired(
+            clock::now_ms(),
+            state.cfg.party_max_age_ms,
+            state.cfg.empty_party_ttl_ms,
+        ) {
+            let expired_code = p.code.clone();
+            drop(p);
+            state.party_store.drop_party(&expired_code).await;
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "no_such_party",
+                "No party with that code.",
+            );
+        }
+        let before = p.clone();
         let m = match p.join(
             &req.user_id,
             &req.device_id,
@@ -682,7 +781,7 @@ async fn handle_join_party(
             state.cfg.frame_rate_per_sec,
         ) {
             Ok(m) => m,
-            Err(err) => return party_error_response(err),
+            Err(err) => return party_error_response(err, &req_id.0),
         };
         (
             p.code.clone(),
@@ -690,13 +789,21 @@ async fn handle_join_party(
             m.to_wire(),
             p.to_wire(),
             p.clone(),
+            before,
         )
     };
 
-    state
+    if let Err(err) = state
         .party_store
         .persist_snapshot(&snapshot, &state.cfg)
-        .await;
+        .await
+    {
+        let mut p = party_arc.lock().await;
+        if p.snapshot_seq == snapshot.snapshot_seq {
+            *p = before_party;
+        }
+        return party_error_response(err, &req_id.0);
+    }
 
     let payload = json!({
         "code": p_code,
@@ -719,13 +826,31 @@ async fn handle_join_party(
     (StatusCode::OK, Json(payload)).into_response()
 }
 
-async fn handle_preview_party(State(state): State<AppState>, Path(code): Path<String>) -> Response {
+async fn handle_preview_party(
+    State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
+    Path(code): Path<String>,
+) -> Response {
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
-        Err(err) => return party_error_response(err),
+        Err(err) => return party_error_response(err, &req_id.0),
     };
     let preview = {
         let p = party_arc.lock().await;
+        if p.is_expired(
+            clock::now_ms(),
+            state.cfg.party_max_age_ms,
+            state.cfg.empty_party_ttl_ms,
+        ) {
+            let expired_code = p.code.clone();
+            drop(p);
+            state.party_store.drop_party(&expired_code).await;
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "no_such_party",
+                "No party with that code.",
+            );
+        }
         p.preview_wire()
     };
     (StatusCode::OK, Json(preview)).into_response()
@@ -733,6 +858,7 @@ async fn handle_preview_party(State(state): State<AppState>, Path(code): Path<St
 
 async fn handle_get_party(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Path(code): Path<String>,
     headers: HeaderMap,
 ) -> Response {
@@ -746,17 +872,32 @@ async fn handle_get_party(
     }
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
-        Err(err) => return party_error_response(err),
+        Err(err) => return party_error_response(err, &req_id.0),
     };
     let p = party_arc.lock().await;
+    if p.is_expired(
+        clock::now_ms(),
+        state.cfg.party_max_age_ms,
+        state.cfg.empty_party_ttl_ms,
+    ) {
+        let expired_code = p.code.clone();
+        drop(p);
+        state.party_store.drop_party(&expired_code).await;
+        return json_error(
+            StatusCode::UNAUTHORIZED,
+            "party_expired",
+            "This party session has expired.",
+        );
+    }
     if let Err(err) = p.authenticate(&token) {
-        return party_error_response(err);
+        return party_error_response(err, &req_id.0);
     }
     (StatusCode::OK, Json(p.to_wire())).into_response()
 }
 
 async fn handle_leave_party(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Path(code): Path<String>,
     headers: HeaderMap,
 ) -> Response {
@@ -770,24 +911,41 @@ async fn handle_leave_party(
     }
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
-        Err(err) => return party_error_response(err),
+        Err(err) => return party_error_response(err, &req_id.0),
     };
 
     let (p_code, member_id, m_frame, snapshot) = {
         let mut p = party_arc.lock().await;
+        if p.is_expired(
+            clock::now_ms(),
+            state.cfg.party_max_age_ms,
+            state.cfg.empty_party_ttl_ms,
+        ) {
+            let expired_code = p.code.clone();
+            drop(p);
+            state.party_store.drop_party(&expired_code).await;
+            return json_error(
+                StatusCode::UNAUTHORIZED,
+                "party_expired",
+                "This party session has expired.",
+            );
+        }
         let member = match p.authenticate(&token) {
             Ok(m) => m,
-            Err(err) => return party_error_response(err),
+            Err(err) => return party_error_response(err, &req_id.0),
         };
         let member_id = member.member_id.clone();
         p.remove(&member_id);
         (p.code.clone(), member_id, members_frame(&p), p.clone())
     };
 
-    state
+    if let Err(err) = state
         .party_store
         .persist_snapshot(&snapshot, &state.cfg)
-        .await;
+        .await
+    {
+        warn!(request_id = %req_id.0, party = %p_code, error = %err, "failed to persist leave snapshot");
+    }
     state.hub.send(
         &p_code,
         &member_id,
@@ -813,6 +971,8 @@ struct StreakQuery {
 struct LeaderboardQuery {
     #[serde(default)]
     limit: Option<i32>,
+    #[serde(default)]
+    offset: Option<i32>,
     #[serde(default, rename = "tzOffsetMinutes")]
     tz_offset_minutes: i32,
 }
@@ -830,15 +990,32 @@ fn resolve_client_id(query_id: &str, headers: &HeaderMap) -> String {
         .to_string()
 }
 
-fn streak_error_response(code: &str, err: StreakError) -> Response {
+fn streak_error_response(code: &str, err: StreakError, req_id: &str) -> Response {
     match err {
-        StreakError::Storage(msg) => json_error(StatusCode::SERVICE_UNAVAILABLE, "db_error", &msg),
+        StreakError::Storage(msg) => {
+            tracing::error!(
+                request_id = %req_id,
+                error_code = %code,
+                detail = %msg,
+                "streak database operation failed"
+            );
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "error": "db_error",
+                    "message": "Service temporarily unavailable.",
+                    "requestId": req_id,
+                })),
+            )
+                .into_response()
+        }
         other => json_error(StatusCode::UNPROCESSABLE_ENTITY, code, &other.to_string()),
     }
 }
 
 async fn handle_streak_summary(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Query(q): Query<StreakQuery>,
     headers: HeaderMap,
 ) -> Response {
@@ -849,12 +1026,13 @@ async fn handle_streak_summary(
         .await
     {
         Ok(summary) => (StatusCode::OK, Json(summary)).into_response(),
-        Err(err) => streak_error_response("invalid_client_id", err),
+        Err(err) => streak_error_response("invalid_client_id", err, &req_id.0),
     }
 }
 
 async fn handle_streak_history(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Query(q): Query<StreakQuery>,
     headers: HeaderMap,
 ) -> Response {
@@ -865,12 +1043,13 @@ async fn handle_streak_history(
         .await
     {
         Ok(history) => (StatusCode::OK, Json(history)).into_response(),
-        Err(err) => streak_error_response("invalid_streak_query", err),
+        Err(err) => streak_error_response("invalid_streak_query", err, &req_id.0),
     }
 }
 
 async fn handle_streak_check_in(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     connect_info: Option<ConnectInfo<SocketAddr>>,
     headers: HeaderMap,
     bytes: Bytes,
@@ -908,22 +1087,24 @@ async fn handle_streak_check_in(
 
     match state.streak_store.check_in(req).await {
         Ok(res) => (StatusCode::OK, Json(res)).into_response(),
-        Err(err) => streak_error_response("invalid_checkin", err),
+        Err(err) => streak_error_response("invalid_checkin", err, &req_id.0),
     }
 }
 
 async fn handle_streak_leaderboard(
     State(state): State<AppState>,
+    Extension(req_id): Extension<RequestId>,
     Query(q): Query<LeaderboardQuery>,
 ) -> Response {
     let limit = q.limit.unwrap_or(10);
+    let offset = q.offset.unwrap_or(0);
     match state
         .streak_store
-        .leaderboard(limit, q.tz_offset_minutes)
+        .leaderboard_page(limit, offset, q.tz_offset_minutes)
         .await
     {
         Ok(entries) => (StatusCode::OK, Json(json!({ "entries": entries }))).into_response(),
-        Err(err) => streak_error_response("leaderboard_error", err),
+        Err(err) => streak_error_response("leaderboard_error", err, &req_id.0),
     }
 }
 
@@ -1119,11 +1300,24 @@ async fn handle_websocket(
 
     let party_arc = match state.party_store.get(&code).await {
         Ok(p) => p,
+        Err(err) if err.status == 503 => {
+            return (StatusCode::SERVICE_UNAVAILABLE, "service unavailable").into_response();
+        }
         Err(_) => return (StatusCode::NOT_FOUND, "no such party").into_response(),
     };
 
     let member = {
         let p = party_arc.lock().await;
+        if p.is_expired(
+            clock::now_ms(),
+            state.cfg.party_max_age_ms,
+            state.cfg.empty_party_ttl_ms,
+        ) {
+            let expired_code = p.code.clone();
+            drop(p);
+            state.party_store.drop_party(&expired_code).await;
+            return (StatusCode::UNAUTHORIZED, "party expired").into_response();
+        }
         match p.authenticate(&token) {
             Ok(m) => m,
             Err(_) => return (StatusCode::UNAUTHORIZED, "bad token").into_response(),
@@ -1157,10 +1351,13 @@ async fn handle_socket(
         });
         (p.code.clone(), welcome, members_frame(&p), p.clone())
     };
-    state
+    if let Err(err) = state
         .party_store
         .persist_snapshot(&snapshot, &state.cfg)
-        .await;
+        .await
+    {
+        warn!(party = %code, error = %err, "failed to persist websocket connect snapshot");
+    }
 
     let mut rx = state.hub.attach(&code, &member_id, conn_id);
     let (mut sink, mut stream) = socket.split();
@@ -1221,10 +1418,13 @@ async fn handle_socket(
         p.mark_connected(&member_id, false);
         (members_frame(&p), p.clone())
     };
-    state
+    if let Err(err) = state
         .party_store
         .persist_snapshot(&snap_after, &state.cfg)
-        .await;
+        .await
+    {
+        warn!(party = %code, error = %err, "failed to persist websocket disconnect snapshot");
+    }
     state.hub.broadcast(&code, &m_frame_after, None);
 }
 
@@ -1361,10 +1561,13 @@ async fn handle_socket_frame(
     }
 
     if let FollowUp::Persist(snapshot) = follow_up {
-        state
+        if let Err(err) = state
             .party_store
             .persist_snapshot(&snapshot, &state.cfg)
-            .await;
+            .await
+        {
+            warn!(party = %code, error = %err, "failed to persist websocket control snapshot");
+        }
     }
 }
 

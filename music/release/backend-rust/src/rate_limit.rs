@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tracing::warn;
 
 #[derive(Debug, Clone)]
 struct RateEntry {
@@ -134,16 +135,33 @@ impl IdempotencyStore {
                 None
             }
             Self::Postgres(pool) => {
-                let row = sqlx::query(
+                let row = match sqlx::query(
                     "SELECT status_code, response_json FROM idempotency_keys WHERE cache_key = $1 AND expires_at > NOW()",
                 )
                 .bind(clean)
                 .fetch_optional(pool)
                 .await
-                .ok()
-                .flatten()?;
-                let status_code: i16 = row.try_get("status_code").ok()?;
-                let body: Value = row.try_get("response_json").ok()?;
+                {
+                    Ok(opt) => opt?,
+                    Err(err) => {
+                        warn!(error = %err, "idempotency lookup failed in PostgreSQL; bypassing cache");
+                        return None;
+                    }
+                };
+                let status_code: i16 = match row.try_get("status_code") {
+                    Ok(code) => code,
+                    Err(err) => {
+                        warn!(error = %err, "idempotency status_code decode failed");
+                        return None;
+                    }
+                };
+                let body: Value = match row.try_get("response_json") {
+                    Ok(val) => val,
+                    Err(err) => {
+                        warn!(error = %err, "idempotency response_json decode failed");
+                        return None;
+                    }
+                };
                 Some(CachedIdempotentResponse {
                     status: status_code as u16,
                     body,
@@ -152,10 +170,16 @@ impl IdempotencyStore {
         }
     }
 
-    pub async fn save(&self, key: &str, status: u16, body: &Value, ttl: Duration) {
+    pub async fn try_save(
+        &self,
+        key: &str,
+        status: u16,
+        body: &Value,
+        ttl: Duration,
+    ) -> Result<(), sqlx::Error> {
         let clean = key.trim();
         if clean.is_empty() || clean.len() > 256 {
-            return;
+            return Ok(());
         }
         match self {
             Self::InMemory(map) => {
@@ -179,10 +203,11 @@ impl IdempotencyStore {
                         now + ttl,
                     ),
                 );
+                Ok(())
             }
             Self::Postgres(pool) => {
                 let ttl_secs = ttl.as_secs().max(60) as f64;
-                let _ = sqlx::query(
+                sqlx::query(
                     "INSERT INTO idempotency_keys (cache_key, status_code, response_json, expires_at)
                      VALUES ($1, $2, $3, NOW() + ($4 * INTERVAL '1 second'))
                      ON CONFLICT (cache_key) DO NOTHING",
@@ -192,8 +217,15 @@ impl IdempotencyStore {
                 .bind(body)
                 .bind(ttl_secs)
                 .execute(pool)
-                .await;
+                .await?;
+                Ok(())
             }
+        }
+    }
+
+    pub async fn save(&self, key: &str, status: u16, body: &Value, ttl: Duration) {
+        if let Err(err) = self.try_save(key, status, body, ttl).await {
+            warn!(error = %err, "failed to persist idempotency response in PostgreSQL");
         }
     }
 }
