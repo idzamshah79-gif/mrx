@@ -672,15 +672,16 @@ async fn postgres_migrations_and_streak_party_persistence() {
     let store_a = mrx_music_backend::party::PartyStore::new_postgres(pool.clone());
     let created_extra = store_a.create_with_limits(limit, 5).await;
     assert!(created_extra.is_ok());
-    let fresh_store_after_restart = mrx_music_backend::party::PartyStore::new_postgres(pool.clone());
-    let over_limit = fresh_store_after_restart
-        .create_with_limits(limit, 5)
-        .await;
+    let fresh_store_after_restart =
+        mrx_music_backend::party::PartyStore::new_postgres(pool.clone());
+    let over_limit = fresh_store_after_restart.create_with_limits(limit, 5).await;
     assert_eq!(over_limit.unwrap_err().code, "server_full");
 
     // 6. PostgreSQL bounded leaderboard pagination check
     let pg_lb: Value = client
-        .get(format!("{base2}/api/v1/streak/leaderboard?limit=5&offset=0"))
+        .get(format!(
+            "{base2}/api/v1/streak/leaderboard?limit=5&offset=0"
+        ))
         .send()
         .await
         .unwrap()

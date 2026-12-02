@@ -54,14 +54,16 @@ jobs:
           workspaces: music/release/backend-rust
 
       - name: Generate Cargo.lock inside rust:1.85-slim-bookworm if missing
+        id: gen_lock
         if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') == '' }}
         shell: bash
         run: |
           set -euo pipefail
           docker run --rm -v "${PWD}:/app" -w /app rust:1.85-slim-bookworm sh -c "cargo generate-lockfile && chown $(id -u):$(id -g) Cargo.lock"
+          echo "generated=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload generated Cargo.lock
-        if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') == '' }}
+        if: ${{ steps.gen_lock.outputs.generated == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: rust-backend-cargo-lock
@@ -101,8 +103,7 @@ jobs:
           set -euo pipefail
           cargo build --locked --release 2>&1 | tee /tmp/rust-release-build.log
 
-      - name: Test Docker build with committed Cargo.lock
-        if: ${{ hashFiles('music/release/backend-rust/Cargo.lock') != '' }}
+      - name: Test Docker build with Cargo.lock
         shell: bash
         run: |
           set -euo pipefail

@@ -76,9 +76,7 @@ impl AppConfig {
         let db_min_connections = env_u32("MRX_DB_MIN_CONNECTIONS", 0).min(db_max_connections);
         let db_pooled_mode = env_bool(
             "MRX_DB_POOLED",
-            database_url
-                .as_deref()
-                .is_some_and(is_neon_pooled_url),
+            database_url.as_deref().is_some_and(is_neon_pooled_url),
         );
         let default_stmt_cache = if db_pooled_mode { 0 } else { 100 };
         let db_statement_cache_capacity =

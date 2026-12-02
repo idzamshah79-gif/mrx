@@ -1187,7 +1187,11 @@ impl PartyStore {
         Ok(())
     }
 
-    async fn load_from_postgres(&self, pool: &PgPool, code: &str) -> Result<Option<Party>, PartyError> {
+    async fn load_from_postgres(
+        &self,
+        pool: &PgPool,
+        code: &str,
+    ) -> Result<Option<Party>, PartyError> {
         let row = sqlx::query(
             "SELECT state_json, snapshot_seq FROM parties WHERE code = $1 AND expires_at > NOW()",
         )
@@ -1445,7 +1449,9 @@ mod tests {
         let mut tasks = Vec::new();
         for _ in 0..16 {
             let s = store.clone();
-            tasks.push(tokio::spawn(async move { s.create_with_limits(3, 5).await }));
+            tasks.push(tokio::spawn(
+                async move { s.create_with_limits(3, 5).await },
+            ));
         }
         let mut ok_count = 0usize;
         let mut full_count = 0usize;
