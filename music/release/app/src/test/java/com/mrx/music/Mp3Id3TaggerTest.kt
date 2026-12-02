@@ -46,7 +46,7 @@ class Mp3Id3TaggerTest {
         val tagged = Mp3Id3Tagger.tag(
             bytes = rawMpegAudio,
             title = "Midnight Glass",
-            artist = "Mohd Elfie",
+            artist = "MD ELFIE",
             album = "MRX Sessions",
             lyrics = sampleLrc,
             cover = sampleJpeg,

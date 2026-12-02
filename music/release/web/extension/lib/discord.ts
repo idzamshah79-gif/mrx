@@ -26,8 +26,8 @@ declare const __DISCORD_PRESENCE__: boolean;
  *   timer in Chrome and Firefox; Chrome 116+ also counts socket traffic).
  */
 
-/** MRX Music's own Discord application (DiscordApplication.kt). */
-export const APPLICATION_ID = '1543679166967193620';
+/** Left blank until a dedicated MRX Music Discord application ID is supplied. */
+export const APPLICATION_ID = '';
 const GATEWAY = 'wss://gateway.discord.gg/?v=9&encoding=json';
 const API = 'https://discord.com/api/v9';
 const PROJECT_URL = 'https://github.com/idzamshah79-gif/mrx';
@@ -114,6 +114,7 @@ async function userInfo(token: string): Promise<Account['user']> {
 /** ExternalAssets.kt: Discord's CDN mirror of an http image, as an `mp:` asset; cached (ArtworkCache). */
 const artwork = new Map<string, string | null>();
 async function externalAsset(token: string, imageUrl: string): Promise<string | null> {
+  if (!APPLICATION_ID) return null;
   if (artwork.has(imageUrl)) return artwork.get(imageUrl)!;
   try {
     const list = await api<{ external_asset_path?: string }[]>(token, `/applications/${APPLICATION_ID}/external-assets`, {
@@ -405,8 +406,8 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
   const rate = track.playbackRate > 0 ? track.playbackRate : 1;
   const watchUrl = `https://music.youtube.com/watch?v=${track.videoId}`;
   const buttons: [string, string][] = [];
-  if (options.button1Visible) buttons.push([resolveVariables(options.button1Text || DEFAULT_BUTTON_1, track), watchUrl]);
-  if (options.button2Visible) buttons.push([resolveVariables(options.button2Text || DEFAULT_BUTTON_2, track), PROJECT_URL]);
+  if (APPLICATION_ID && options.button1Visible) buttons.push([resolveVariables(options.button1Text || DEFAULT_BUTTON_1, track), watchUrl]);
+  if (APPLICATION_ID && options.button2Visible) buttons.push([resolveVariables(options.button2Text || DEFAULT_BUTTON_2, track), PROJECT_URL]);
   const art = track.artworkUrl?.startsWith('http') ? track.artworkUrl : null;
   // An unreachable mirror keeps the raw URL, as RpcImage.ExternalImage does.
   const largeImage = art ? ((await externalAsset(token, art)) ?? art) : null;
@@ -425,11 +426,13 @@ export async function buildPresence(token: string, track: DiscordNowPlaying, opt
           end: Math.round(now + Math.max(0, track.durationMs - track.positionMs) / rate),
         },
         assets: { large_image: largeImage, small_image: null, large_text: null, small_text: null },
-        ...(buttons.length && {
-          buttons: buttons.map(([label]) => label),
-          metadata: { button_urls: buttons.map(([, url]) => url) },
-          application_id: APPLICATION_ID,
-        }),
+        ...(APPLICATION_ID.length > 0 && buttons.length > 0
+          ? {
+              buttons: buttons.map(([label]) => label),
+              metadata: { button_urls: buttons.map(([, url]) => url) },
+              application_id: APPLICATION_ID,
+            }
+          : {}),
         url: null,
       },
     ],

@@ -47,10 +47,7 @@ var (
 	}
 )
 
-func main() {
-	go startHeartbeatTicker()
-	go startPresenceSweeper()
-
+func buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 
 	// REST endpoints
@@ -63,6 +60,15 @@ func main() {
 	mux.HandleFunc("GET /api/parties/{code}/preview", handlePreviewParty)
 	mux.HandleFunc("POST /api/parties/{code}/leave", handleLeaveParty)
 
+	// Listening Streak & APK Update v1 APIs
+	mux.HandleFunc("GET /api/v1/streak", handleStreakSummary)
+	mux.HandleFunc("GET /api/v1/streak/history", handleStreakHistory)
+	mux.HandleFunc("POST /api/v1/streak/check-in", handleStreakCheckIn)
+	mux.HandleFunc("GET /api/v1/streak/leaderboard", handleStreakLeaderboard)
+	mux.HandleFunc("GET /api/v1/app/version", handleAppVersion)
+	mux.HandleFunc("GET /api/v1/app/releases", handleAppReleases)
+	mux.HandleFunc("GET /api/v1/app/download", handleAppDownload)
+
 	// Open-app counter
 	mux.HandleFunc("POST /api/presence", handlePresence)
 	mux.HandleFunc("GET /api/stats/live", handleLiveStats)
@@ -73,8 +79,14 @@ func main() {
 
 	// WebSocket endpoint
 	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
+	return mux
+}
 
-	handler := corsMiddleware(mux)
+func main() {
+	go startHeartbeatTicker()
+	go startPresenceSweeper()
+
+	handler := corsMiddleware(buildMux())
 
 	addr := fmt.Sprintf("0.0.0.0:%d", config.Port)
 	log.Printf("MRX Music Listen Together (Go) starting on %s...", addr)
@@ -864,7 +876,7 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	}
 
 	deepLink := fmt.Sprintf("mrx-music://party/%s?server=%s", url.PathEscape(code), url.QueryEscape(origin))
-	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=mrxmusic;end", url.PathEscape(code), url.QueryEscape(origin))
+	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=mrx-music;end", url.PathEscape(code), url.QueryEscape(origin))
 
 	currentSongTitle := ""
 	currentSongArtist := ""

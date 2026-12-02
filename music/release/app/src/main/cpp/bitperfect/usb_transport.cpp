@@ -30,12 +30,12 @@
 
 #include "iso_packet_policy.h"
 
-using mrx-music::usb::IsoPacketView;
-using mrx-music::usb::packetCompleted;
-using mrx-music::usb::packetMusicBytes;
-using mrx-music::usb::packetShort;
-using mrx-music::usb::packetUnsentLength;
-using mrx-music::usb::packetUnsentOffset;
+using mrx_music::usb::IsoPacketView;
+using mrx_music::usb::packetCompleted;
+using mrx_music::usb::packetMusicBytes;
+using mrx_music::usb::packetShort;
+using mrx_music::usb::packetUnsentLength;
+using mrx_music::usb::packetUnsentOffset;
 
 #include <algorithm>
 #include <chrono>

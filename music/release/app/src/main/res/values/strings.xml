@@ -1501,4 +1501,12 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="poster_studio">Poster Studio</string>
+    <string name="poster_studio_subtitle">Create Glass Mix posters from your photos &amp; songs</string>
+    <string name="chords_studio">Guitar Chords</string>
+    <string name="chords_studio_subtitle">Fretboard diagrams, transpose, capo &amp; ChordPro sheets</string>
+    <string name="listening_streak">Listening Streak</string>
+    <string name="listening_streak_subtitle">Daily streak calendar, daily goals &amp; active check-ins</string>
+    <string name="storage_manager">Storage &amp; Cache</string>
+    <string name="storage_manager_subtitle">Inspect protected downloads vs clearable caches</string>
 </resources>

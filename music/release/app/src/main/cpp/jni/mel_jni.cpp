@@ -57,7 +57,7 @@ Java_com_mrx_music_playback_smart_MelSpectrogram_nativeResample(
   }
 
   const std::vector<float> resampled =
-      mrx-music::smart::Resample(input, input_rate, output_rate);
+      mrx_music::smart::Resample(input, input_rate, output_rate);
 
   const jsize produced = static_cast<jsize>(resampled.size());
   jfloatArray result = env->NewFloatArray(produced);
@@ -87,8 +87,8 @@ Java_com_mrx_music_playback_smart_MelSpectrogram_nativeCompute(
     env->GetFloatArrayRegion(samples, 0, count, input.data());
   }
 
-  const mrx-music::smart::BeatSpectrogram spectrogram =
-      mrx-music::smart::ComputeBeatSpectrogram(input, sample_rate);
+  const mrx_music::smart::BeatSpectrogram spectrogram =
+      mrx_music::smart::ComputeBeatSpectrogram(input, sample_rate);
 
   const jsize produced = static_cast<jsize>(spectrogram.values.size());
   jfloatArray result = env->NewFloatArray(produced);
@@ -107,21 +107,21 @@ JNIEXPORT jint JNICALL
 Java_com_mrx_music_playback_smart_MelSpectrogram_nativeMelCount(
     JNIEnv* /* env */,
     jclass /* clazz */) {
-  return static_cast<jint>(mrx-music::smart::kBeatSpectrogramMels);
+  return static_cast<jint>(mrx_music::smart::kBeatSpectrogramMels);
 }
 
 JNIEXPORT jdouble JNICALL
 Java_com_mrx_music_playback_smart_MelSpectrogram_nativeSampleRate(
     JNIEnv* /* env */,
     jclass /* clazz */) {
-  return mrx-music::smart::kBeatSpectrogramSampleRate;
+  return mrx_music::smart::kBeatSpectrogramSampleRate;
 }
 
 JNIEXPORT jint JNICALL
 Java_com_mrx_music_playback_smart_MelSpectrogram_nativeHop(
     JNIEnv* /* env */,
     jclass /* clazz */) {
-  return static_cast<jint>(mrx-music::smart::kBeatSpectrogramHop);
+  return static_cast<jint>(mrx_music::smart::kBeatSpectrogramHop);
 }
 
 }  // extern "C"

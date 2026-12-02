@@ -77,7 +77,7 @@ void AppendDoubles(std::string& out, const std::vector<double>& values) {
   out += ']';
 }
 
-void AppendEnergyCurve(std::string& out, const std::vector<mrx-music::smart::EnergyPoint>& points) {
+void AppendEnergyCurve(std::string& out, const std::vector<mrx_music::smart::EnergyPoint>& points) {
   out += '[';
   for (size_t index = 0; index < points.size(); ++index) {
     if (index > 0) out += ',';
@@ -90,7 +90,7 @@ void AppendEnergyCurve(std::string& out, const std::vector<mrx-music::smart::Ene
   out += ']';
 }
 
-void AppendCuePoints(std::string& out, const std::vector<mrx-music::smart::MixCuePoint>& points) {
+void AppendCuePoints(std::string& out, const std::vector<mrx_music::smart::MixCuePoint>& points) {
   out += '[';
   for (size_t index = 0; index < points.size(); ++index) {
     if (index > 0) out += ',';
@@ -131,8 +131,8 @@ Java_com_mrx_music_playback_smart_TrackFeatures_nativeAnalyze(
     env->GetFloatArrayRegion(samples, 0, count, input.data());
   }
 
-  const mrx-music::smart::AnalysisResult result =
-      mrx-music::smart::AnalyzeAudio(input, sample_rate, duration);
+  const mrx_music::smart::AnalysisResult result =
+      mrx_music::smart::AnalyzeAudio(input, sample_rate, duration);
 
   std::string json;
   // A whole-track energy curve dominates the output; reserving up front keeps
@@ -205,7 +205,7 @@ Java_com_mrx_music_playback_smart_TrackFeatures_nativeResample(
   }
 
   const std::vector<float> resampled =
-      mrx-music::smart::Resample(input, input_rate, output_rate);
+      mrx_music::smart::Resample(input, input_rate, output_rate);
 
   const jsize produced = static_cast<jsize>(resampled.size());
   jfloatArray result = env->NewFloatArray(produced);

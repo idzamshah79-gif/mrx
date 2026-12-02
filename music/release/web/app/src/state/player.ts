@@ -205,7 +205,7 @@ function getDecks(): Promise<Deck[]> {
     });
     applyVolumes();
     // For browser-driven tests: the elements aren't in the DOM.
-    if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
+    if (import.meta.env.DEV) Object.defineProperty(window, '__mrxAudio', { get: getAudio, configurable: true });
     return decks;
   })();
   return decksPromise;
@@ -290,7 +290,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
     );
     graph = built;
     applyVolumes();
-    if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
+    if (import.meta.env.DEV) Object.assign(window, { __mrxAutomix: built, __mrxAnalyzer: analyzer });
     return built;
   });
   return graphPromise;
@@ -638,10 +638,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 }));
 
-// For browser-driven tests, next to __bcAudio.
+// For browser-driven tests, next to __mrxAudio.
 if (import.meta.env.DEV) {
   Object.assign(window, {
-    __bcPlayer: usePlayer,
+    __mrxPlayer: usePlayer,
     // AutoMix's analysis self-test: expect BPM ≈ 123.93 and Camelot 8A.
     __automixSelfTest: () => import('@/playback/automix/analysis/selftest').then((m) => m.analysisSelfTest()),
   });

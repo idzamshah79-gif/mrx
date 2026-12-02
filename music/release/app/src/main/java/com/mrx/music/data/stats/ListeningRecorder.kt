@@ -83,6 +83,7 @@ object ListeningRecorder {
         if (counts) playCounted = true
 
         ListeningStats.record(enriched(song), step, counts)
+        ListeningStreakStore.onPlaybackDelta(step)
 
         if (++samplesSinceFlush >= FLUSH_EVERY) {
             samplesSinceFlush = 0

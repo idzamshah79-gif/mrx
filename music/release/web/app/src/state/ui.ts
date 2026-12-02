@@ -35,5 +35,5 @@ export const useUi = create<UiState>()((set) => ({
   },
 }));
 
-// For browser-driven tests, next to __bcPlayer.
-if (import.meta.env.DEV) Object.assign(window, { __bcUi: useUi });
+// For browser-driven tests, next to __mrxPlayer.
+if (import.meta.env.DEV) Object.assign(window, { __mrxUi: useUi });

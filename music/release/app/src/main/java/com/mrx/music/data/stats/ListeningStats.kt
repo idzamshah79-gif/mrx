@@ -437,6 +437,32 @@ object ListeningStats {
     fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
 
     /**
+     * Snapshot of cumulative milliseconds listened per calendar day (`"YYYY-MM-DD"`)
+     * on this device, combining persisted monthly buckets with any un-flushed [open] month.
+     */
+    fun allDayMs(): Map<String, Long> {
+        if (!ready) return emptyMap()
+        val totals = HashMap<String, Long>()
+        months().forEach { month ->
+            val key = month.toString()
+            read(key)?.days?.forEach { (day, ms) ->
+                val date = "$key-%02d".format(Locale.ROOT, day)
+                totals[date] = (totals[date] ?: 0L) + ms
+            }
+        }
+        synchronized(lock) {
+            val active = open
+            if (active != null) {
+                active.days.forEach { (day, ms) ->
+                    val date = "${active.key}-%02d".format(Locale.ROOT, day)
+                    totals[date] = ms
+                }
+            }
+        }
+        return totals
+    }
+
+    /**
      * Another device's months have been downloaded or dropped: the summary
      * held is no longer the answer. See [PeerListening].
      */

@@ -168,6 +168,44 @@ object OfflinePlaylists {
         mutate { list -> list.filterNot { it.id == id } }
     }
 
+    fun duplicate(browseId: String): OfflinePlaylist? {
+        val source = get(browseId) ?: return null
+        return create("${source.title} (Copy)", source.songs)
+    }
+
+    fun reorderSong(browseId: String, fromIndex: Int, toIndex: Int) {
+        val id = browseId.removePrefix(PREFIX)
+        mutate { list ->
+            list.map { pl ->
+                if (pl.id == id) pl.copy(songs = PlaylistPortability.moveSong(pl.songs, fromIndex, toIndex)) else pl
+            }
+        }
+    }
+
+    fun sortSongs(browseId: String, mode: PlaylistPortability.SortMode) {
+        val id = browseId.removePrefix(PREFIX)
+        mutate { list ->
+            list.map { pl ->
+                if (pl.id == id) pl.copy(songs = PlaylistPortability.sortSongs(pl.songs, mode)) else pl
+            }
+        }
+    }
+
+    fun exportM3u(browseId: String): String? {
+        val playlist = get(browseId) ?: return null
+        return PlaylistPortability.exportM3u(playlist.title, playlist.songs)
+    }
+
+    fun exportJson(browseId: String): String? {
+        val playlist = get(browseId) ?: return null
+        return PlaylistPortability.exportJson(playlist.title, playlist.songs)
+    }
+
+    fun importM3u(raw: String, fallbackTitle: String = "Imported Playlist"): OfflinePlaylist {
+        val (title, parsedSongs) = PlaylistPortability.importM3u(raw, fallbackTitle)
+        return create(title, parsedSongs.filter { it.localUri != null || it.localPath != null })
+    }
+
     private inline fun mutate(change: (List<OfflinePlaylist>) -> List<OfflinePlaylist>) {
         synchronized(lock) { publish(change(_playlists.value)) }
     }

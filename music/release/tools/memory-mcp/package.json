@@ -1,0 +1,14 @@
+{
+  "name": "@mrx-music/memory-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency stdio Memory MCP server preserving MRX Music architecture, decisions, and knowledge graph.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node memory.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

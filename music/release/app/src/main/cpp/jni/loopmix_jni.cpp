@@ -10,9 +10,9 @@
 
 #include "loopmix/loop_mix_renderer.h"
 
-using mrx-music::loopmix::Deck;
-using mrx-music::loopmix::Envelope;
-using mrx-music::loopmix::Renderer;
+using mrx_music::loopmix::Deck;
+using mrx_music::loopmix::Envelope;
+using mrx_music::loopmix::Renderer;
 
 namespace {
 

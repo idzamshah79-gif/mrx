@@ -266,6 +266,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
+                    android:scheme="mrx-music"
+                    android:host="party" />
+                <data
                     android:scheme="mrxmusic"
                     android:host="party" />
             </intent-filter>

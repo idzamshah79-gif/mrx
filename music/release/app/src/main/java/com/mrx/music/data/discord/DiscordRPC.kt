@@ -83,15 +83,16 @@ class DiscordRPC(
         val remainingDuration = durationMillis - currentPlaybackTimeMillis
         val adjustedRemainingDuration = (remainingDuration / playbackSpeed).toLong()
 
+        val hasAppId = DiscordApplication.ID.isNotBlank()
         val buttonsList = mutableListOf<Pair<String, String>>()
-        if (button1Visible) {
+        if (hasAppId && button1Visible) {
             val resolvedText = resolveVariables(
                 button1Text.ifEmpty { DEFAULT_BUTTON_1 },
                 song,
             )
             buttonsList.add(resolvedText to watchUrl(song))
         }
-        if (button2Visible) {
+        if (hasAppId && button2Visible) {
             val resolvedText = resolveVariables(
                 button2Text.ifEmpty { DEFAULT_BUTTON_2 },
                 song,

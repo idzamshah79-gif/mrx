@@ -100,13 +100,16 @@ open class KizzyRPC(
         discordWebSocket.connect()
         discordWebSocket.retryNow()
 
+        val hasAppId = !applicationId.isNullOrBlank()
+        val effectiveButtons = if (hasAppId) buttons else null
+
         val resolveExternal: suspend (String) -> String? = { image ->
-            if (applicationId.isNullOrBlank()) {
+            if (!hasAppId) {
                 null
             } else {
                 fetchExternalAsset(
                     client = discordApiClient,
-                    applicationId = applicationId,
+                    applicationId = applicationId!!,
                     token = token,
                     imageUrl = image,
                     userAgent = userAgent,
@@ -132,9 +135,9 @@ open class KizzyRPC(
                         largeText = largeText,
                         smallText = smallText,
                     ),
-                    buttons = buttons?.map { it.first },
-                    metadata = Metadata(buttonUrls = buttons?.map { it.second }),
-                    applicationId = applicationId.takeIf { !buttons.isNullOrEmpty() },
+                    buttons = effectiveButtons?.map { it.first },
+                    metadata = effectiveButtons?.let { Metadata(buttonUrls = it.map { b -> b.second }) },
+                    applicationId = applicationId?.takeIf { it.isNotBlank() && !effectiveButtons.isNullOrEmpty() },
                     url = streamUrl,
                 ),
             ),

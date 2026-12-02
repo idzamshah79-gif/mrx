@@ -109,6 +109,52 @@ object LocalPlaylistStore {
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
     }
 
+    fun duplicatePlaylist(id: String): LocalPlaylist? {
+        val source = getPlaylist(id) ?: return null
+        return savePlaylist("${source.title} (Copy)", source.songs)
+    }
+
+    fun reorderSong(id: String, fromIndex: Int, toIndex: Int) {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val updated = _playlists.value.map { pl ->
+            if (pl.id == cleanId || pl.id == id || pl.browseId == id) {
+                pl.copy(songs = com.mrx.music.data.PlaylistPortability.moveSong(pl.songs, fromIndex, toIndex))
+            } else {
+                pl
+            }
+        }
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    fun sortSongs(id: String, mode: com.mrx.music.data.PlaylistPortability.SortMode) {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val updated = _playlists.value.map { pl ->
+            if (pl.id == cleanId || pl.id == id || pl.browseId == id) {
+                pl.copy(songs = com.mrx.music.data.PlaylistPortability.sortSongs(pl.songs, mode))
+            } else {
+                pl
+            }
+        }
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    fun exportM3u(id: String): String? {
+        val playlist = getPlaylist(id) ?: return null
+        return com.mrx.music.data.PlaylistPortability.exportM3u(playlist.title, playlist.songs)
+    }
+
+    fun exportJson(id: String): String? {
+        val playlist = getPlaylist(id) ?: return null
+        return com.mrx.music.data.PlaylistPortability.exportJson(playlist.title, playlist.songs)
+    }
+
+    fun importM3u(raw: String, fallbackTitle: String = "Imported Playlist"): LocalPlaylist {
+        val (title, parsedSongs) = com.mrx.music.data.PlaylistPortability.importM3u(raw, fallbackTitle)
+        return savePlaylist(title, parsedSongs)
+    }
+
     private fun persist(list: List<LocalPlaylist>) {
         if (!this::prefs.isInitialized) return
         runCatching {

@@ -14,5 +14,6 @@ package com.mrx.music.data.discord
  * application's name to the activity's.
  */
 object DiscordApplication {
-    const val ID = "1543679166967193620"
+    // Left intentionally blank until a dedicated MRX Music Discord application ID is configured.
+    const val ID = ""
 }

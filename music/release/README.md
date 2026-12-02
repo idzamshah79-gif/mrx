@@ -7,7 +7,8 @@
 
 **Aesthetic Hi-Res Music Client for Android, Android TV, Wear OS & Web**
 
-*Developed & maintained by **Mohd Elfie** (`@idzamshah79-gif`) · 2026*
+*Developed & maintained by **MD ELFIE** (`@idzamshah79-gif`) · 2026*  
+*Copyright © 2026 MD ELFIE. All rights reserved.*
 
 [![Latest release](https://img.shields.io/github/v/release/idzamshah79-gif/mrx?style=for-the-badge&labelColor=0d1117)](https://github.com/idzamshah79-gif/mrx/releases)
 [![License](https://img.shields.io/github/license/idzamshah79-gif/mrx?style=for-the-badge&labelColor=0d1117)](LICENSE)
@@ -66,9 +67,14 @@
 - **Android-Native Dynamic Island (`DynamicIslandPlayer.kt`):** Top-center capsule docked inside `stableStatusBarInsets()` that stays clear of camera cutouts and top-bar accessories; taps open an interactive card with live output route telemetry, isolated `PlaybackPosition` seek bar, transport controls, and swipe/back dismissal.
 - **Artwork-Driven Theming & Animated Canvas:** Palette extraction, animated cover loops, and word/syllable-level synced lyrics with offline reading (`EmbeddedLyrics`).
 
-### Library, Downloads & Metadata
+### Library, Studio & Metadata Tools
 - **Download Manager (`DownloadService`, `Downloader`, `MediaTagger`):** Concurrent tracked downloads with space headroom checks, offline HLS/DASH packages with `lyrics.lrc` sidecars, and container-native metadata embedding for `.m4a` (`Mp4Tagger`), `.flac` (`FlacTagger`), `.webm` (`WebmTagger`), and `.mp3` (`Mp3Id3Tagger` ID3v2.4 `TIT2`, `TPE1`, `TALB`, `USLT`, `TXXX`, `APIC`).
-- **Multi-Source & Account Sync:** Pluggable addons (`SourceRegistry`), Spotify library import/playback mapping, Last.fm & ListenBrainz scrobbling, Discord Rich Presence, and Google Drive / WebDAV library sync.
+- **Playlist Management & Portability (`PlaylistPortability`, `OfflinePlaylists`, `LocalPlaylistStore`, `localPlaylists.ts`):** Create, rename, duplicate, reorder, sort, artwork-customize, and import/export playlists via Extended M3U (`#EXTM3U`) and MRX JSON across Android & Web.
+- **Poster Studio (`PosterEngine`, `PosterStudioScreen`, `posterRenderer.ts`, `PosterStudioPage`):** Compose photo overlays with custom aspect ratios (`9:16`, `4:5`, `1:1`), zoom/pan crop controls, 4 Liquid Glass backdrops, 4 layouts, 1–5 pinned songs, Undo/Redo, and high-res PNG/JPG export & native share.
+- **Guitar Chords (`ChordEngine`, `ChordsScreen`, `chordEngine.ts`, `ChordsPage`):** Vector/Canvas fretboard diagrams across 14+ essential chords & extensions, semitone transposition, capo compensation, alternate tunings (`Standard`, `Drop D`, `Eb`, `Open G`), ChordPro editing, and honest timestamped vs manual sync detection.
+- **Listening Streak & Storage Manager (`ListeningStreakStore`, `StreakScreen`, `StorageManager`, `StorageManagementScreen`):** Genuine 60s/day streak calculation with daily goal presets, calendar heat grids, offline check-in sync (`/api/v1/streak*`), clear separation of protected user data vs clearable caches, and verified resumable APK updates.
+- **Memory MCP (`tools/memory-mcp/`):** Zero-dependency local stdio MCP knowledge-graph & engineering decision server registered for AI IDE agents.
+- **Multi-Source & Account Sync:** Pluggable addons (`SourceRegistry`), Spotify library import/playback mapping, Last.fm & ListenBrainz scrobbling, optional Discord Rich Presence (left blank until configured), and Google Drive / WebDAV library sync.
 
 ---
 
@@ -104,7 +110,7 @@ For detailed audit and architecture breakdowns, see [ARCHITECTURE.md](ARCHITECTU
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Android / KMP** | Kotlin `2.3.20`, Jetpack Compose & Compose Multiplatform `1.10.3`, AGP `8.10.1`, Gradle `8.11.1`, Material 3, Haze `1.3.1`, Media3 `1.11.0`, Room, Ktor `3.5.2`, Coil 3 |
+| **Android / KMP** | Kotlin `2.3.20`, Jetpack Compose & Compose Multiplatform `1.10.3`, AGP `8.10.1`, Gradle `8.11.1`, Material 3, Haze `1.3.1`, Media3 `1.11.0`, Ktor `3.5.2`, Coil 3 |
 | **Native C++ DSP** | CMake `3.22.1`, Android NDK, Oboe `1.11.0`, `libusb 1.0.27`, ONNX Runtime `1.28.0` |
 | **Backend** | Go `1.27.0`, `gorilla/websocket v1.5.3` |
 | **Web & Extension** | React `19.3.1`, Vite `8.3.4`, Tailwind CSS `4.3.3`, Vitest `5.0.4`, TypeScript `7.0.2`, WXT `0.21.4`, `pnpm 12.11.2`, `onnxruntime-web`, `essentia.js` |
@@ -273,6 +279,6 @@ All test verification steps and environment conditions are documented transparen
 
 ## Credits & License
 
-- Maintained by **Mohd Elfie** (`@idzamshah79-gif`) — MRX Music (2026).
+- Maintained by **MD ELFIE** (`@idzamshah79-gif`) — Copyright © 2026 MD ELFIE. All rights reserved.
 - Licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE) and [MAINTAINERS.md](MAINTAINERS.md).
-- Retains upstream GPLv3 library credits for lyrics, audio DSP, and community projects listed in [MAINTAINERS.md](MAINTAINERS.md) and [ADDITIONAL.md](ADDITIONAL.md).
+- Full API contracts are documented in [API_DOCUMENTATION.md](API_DOCUMENTATION.md) and verified test reports in [TESTING_REPORT.md](TESTING_REPORT.md) / [TEST_REPORT.md](TEST_REPORT.md).

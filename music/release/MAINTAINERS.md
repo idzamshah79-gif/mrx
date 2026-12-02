@@ -4,7 +4,7 @@ This document lists the maintainer responsible for **MRX Music**.
 
 | Maintainer | GitHub | Responsibilities |
 |---|---|---|
-| Mohd Elfie | [@idzamshah79-gif](https://github.com/idzamshah79-gif) | Lead developer, architecture, UI/UX, release management, and PR reviews (2026) |
+| MD ELFIE | [@idzamshah79-gif](https://github.com/idzamshah79-gif) | Lead developer, architecture, UI/UX, release management, and PR reviews (2026). Copyright © 2026 MD ELFIE. All rights reserved. |
 
 ## Responsibilities
 

@@ -1,45 +1,28 @@
 # MRX Music v1.10.1 (`versionCode 43`) — Release Notes
 
-**Release Identity:** `com.mrx.music`
-**Developer / Maintainer:** Mohd Elfie (`@idzamshah79-gif`)
-**Target Repository:** `https://github.com/idzamshah79-gif/mrx` (`music/release/`)
-**Web Domain:** `https://elfie-3harvard.com`
+**Application Name:** MRX Music (`com.mrx.music`)  
+**Developer & Copyright:** **MD ELFIE** (`@idzamshah79-gif`) · Copyright © 2026 MD ELFIE. All rights reserved.  
+**Repository:** `https://github.com/idzamshah79-gif/mrx` (`music/release/`)  
+**Web Player Domain:** `https://elfie-3harvard.com`
 
 ---
 
 ## Highlights
 
-### 1. Full MRX Music Rebranding & Brand Hygiene
-- Standardized application identity across Android (`com.mrx.music`, `com.dev.mrx.music`, `com.mrx.music.tv`), Wear OS, Go backend (`github.com/idzamshah79-gif/mrx/backend`), Web app, Browser Extension, CMake native build targets (`MRX_BUILD_NATIVE_TESTS`), and GitHub Actions workflows.
-- Fixed broken Kotlin identifiers (`MrxMusicApp`, `MrxMusicTypography`, `requiresMrxMusicAuth`, `MrxMusicSpotifyTokenBridge`) and localized notification strings (`MRX Music %1$s`).
-- Replaced previous developer attribution and removed the previous developer's Discord invite link cleanly.
-- Generated unified MRX launcher icons (22 adaptive/themed icon aliases), Wear OS icons, TV banner (`1024×576`), `Logo.png`, `Banner.png`, web favicons (`16x16` through `512x512` + SVG), and browser extension icons from `new.jpeg`.
+### 1. Complete MRX Music Rebranding & Identity Takeover
+- Replaced all prior branding, developer metadata, package identifiers (`com.mrx.music`, `com.dev.mrx.music`, `com.mrx.music.tv`), CMake C++ namespaces (`mrx_music::` across 18 native source/header files), JNI entry points, and `mrx-music://party` deep-link scheme with backward compatibility for `mrxmusic://`.
+- Cleared old third-party Discord Application IDs and Discord community invite links in Android, Shared KMP, and Web Browser Extension until your own server/application is created.
+- Generated unified MRX branding artwork (`Logo.png`, `Banner.png`, `ic_launcher-playstore.png`, adaptive mipmaps, `ic_monochrome.xml`, TV banner, Wear OS icons, web/extension favicons) from `new.jpeg`.
 
-### 2. Android-Native Dynamic Island & Liquid Glass Refinement
-- **Added `DynamicIslandOverlay` (`DynamicIslandPlayer.kt` & `DynamicIslandMath.kt`):**
-  - Renders cleanly inside the top-center safe band below `stableStatusBarInsets()` without overlapping Android system status icons, camera cutouts, back buttons, or search input bars.
-  - **Collapsed capsule (`40.dp`):** Album artwork, track title, and lifecycle-aware animated audio bars.
-  - **Expanded interactive card:** Spring transition, `56.dp` cover art, active audio route telemetry (`USB DAC`, Bluetooth LDAC/LHDC/AAC, Direct output via `AudioOutputStatus.current`), isolated `PlaybackPosition` scrubber (zero parent recomposition on playhead ticks), Previous / Play-Pause / Next controls (`controlsLocked` aware), swipe-up & Back-button dismissal, and full-player launch button.
-  - Automatically yields while `NowPlayingScreen`, the active Search accessory field, or Listen Together bar actions occupy the top chrome.
-  - Added an Appearance toggle (`Dynamic Island` in `SettingsSheet` backed by `AppSettings.dynamicIsland`).
-- **Refined `LiquidGlass.kt` & Defaults:**
-  - Added theme-adaptive `glassEdgeColor()` so light and dark translucent surfaces preserve legible hairline rims.
-  - Enabled `AppSettings.liquidGlass` by default on Android 12+ (`API 31+`) devices that support `RenderEffect`.
+### 2. Web Application Studio & Liquid Glass (`web/app`)
+- Implemented **Light / Dark / System** Theme Switcher (`web/app/src/state/theme.ts`) with WCAG AA-verified Apple Liquid Glass tokens (`tokens.css`, `global.css`) across `AppShell`, `Sidebar`, `MobileTopBar`, `PlayerBar`, and `FullScreenPlayer`.
+- Built **Local Playlists** (`/playlists`), **Poster Studio** (`/poster-studio`), **Guitar Chords** (`/chords`), **Listening Streak** (`/streak`), and **Cache & Storage + Official APK Download** (`/storage`).
 
-### 3. MP3 ID3v2.4 Download Tagging
-- **Added `Mp3Id3Tagger.kt` and wired `.mp3` into `MediaTagger.kt` (`TAGGABLE`):**
-  - Embeds UTF-8 ID3v2.4 frames (`TIT2`, `TPE1`, `TALB`, `USLT` lyrics, `TXXX` word-timed lyrics marker, and `APIC` front cover art) directly into downloaded MP3 streams while keeping MPEG audio frames intact.
-  - Replaces any existing ID3v2 header safely and returns the input buffer by reference if invalid or empty.
-  - Verified round-trip compatibility against MRX Music's `EmbeddedLyrics` and `EmbeddedArt` readers via `Mp3Id3TaggerTest`.
+### 3. Android Native Studio & Playback Polish (`:app`)
+- Refined `DynamicIslandPlayer.kt` (`LaunchedEffect(visible)` auto-collapse, single-layer Liquid Glass shadow handling, and `MainActivity` top-bar accessory collision avoidance on narrow detail headers).
+- Implemented native **Poster Studio** (`PosterEngine.kt`, `PosterStudioScreen.kt`), **Guitar Chords** (`ChordEngine.kt`, `ChordsScreen.kt`), **Listening Streak** (`ListeningStreakStore.kt`, `StreakScreen.kt`), **Playlist Portability** (`PlaylistPortability.kt` + M3U/JSON extensions), and **Storage & Cache Manager** (`StorageManager.kt`, `StorageManagementScreen.kt`).
+- Hardened **AppUpdateChecker** with backend `/api/v1/app/version` primary lookup, HTTP `Range` `.part` resume, SHA-256 checksum check, and signing-certificate mismatch protection.
 
-### 4. Repository & Build Tooling Hardening
-- Placed project source cleanly under `music/release/` with repository-root GitHub Actions workflows in `.github/workflows/` (`check.yml`, `android.yml`, `tv.yml`, `web.yml`, `deploy-backend.yml`) scoped cleanly via `paths` and `working-directory: music/release`.
-- Tuned `gradle.properties` JVM args (`-Xmx1536m -XX:MaxMetaspaceSize=512m`) for low-RAM systems without changing release build fidelity.
-- Added comprehensive audit, migration, storage, testing, and developer documentation.
-
----
-
-## Upgrade & CI Checklist
-- Review `TESTING_REPORT.md` for local vs. CI verification coverage.
-- Configure repository secrets in GitHub (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `LASTFM_API_KEY`, `LASTFM_SECRET`, `LISTEN_TOGETHER_SERVER`) before running signed `android.yml` release builds.
-- Connect Vercel root directory to `music/release/web` and configure `VITE_PARTY_SERVER_URL` before deploying `https://elfie-3harvard.com`.
+### 4. Go Backend v1 & Memory MCP
+- Extended `backend/` with `streak` aggregation & `/api/v1/streak*` + `/api/v1/app/{version,releases,download}` endpoints (`v1.go`).
+- Added zero-dependency Node stdio **Memory MCP** server (`tools/memory-mcp/server.mjs`) registered in `~/.gemini/config/mcp_config.json`.

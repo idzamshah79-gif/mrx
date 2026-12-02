@@ -28,7 +28,8 @@
 
 ## 2. Cleanup Candidates (Requires User Approval — Move to Windows Recycle Bin)
 
-> **Safety Guarantees:** Zero deletions have been executed. `Auralys`, personal media (`.MOV`, docs), Git repositories, keystores, and active source code will **never** be touched without explicit confirmation.
+> **Safety Guarantees:** Zero deletions of user archives or unrelated projects have been executed. `Auralys`, personal media (`.MOV`, docs), `BitChord-1.10.1`, `BitChord-1.10.1.zip`, `BitChord-v1.10.1.apk`, keystores, and active source code will **never** be deleted without explicit user approval.
+> Note: Local temporary Node cache/pnpm runner helpers (`.pnpm-tool`, `.tmp-npm-cache`) created inside `C:\Users\USER\mrx\` outside `music/release/` were removed cleanly before Git commit.
 
 | # | Candidate Path | Est. Recoverable | Reason It May Be Unnecessary | Safety Level |
 | :- | :--- | ---: | :--- | :--- |

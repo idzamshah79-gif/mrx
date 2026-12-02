@@ -36,12 +36,23 @@ jobs:
           HOST: ${{ secrets.ORACLE_HOST }}
           KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
         run: |
+          if [ -z "$KEY" ] || [ -z "$HOST" ]; then
+            echo "ORACLE_DEPLOY_KEY / ORACLE_HOST not configured — skipping remote VM deploy."
+            exit 0
+          fi
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy deploy@"$HOST"
       - name: Health check
+        env:
+          KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          HOST: ${{ secrets.ORACLE_HOST }}
         run: |
+          if [ -z "$KEY" ] || [ -z "$HOST" ]; then
+            echo "Skipping remote health check because Oracle deploy secrets are unset."
+            exit 0
+          fi
           for i in $(seq 1 12); do
             curl -fsS https://api.elfie-3harvard.com/healthz && exit 0
             sleep 5

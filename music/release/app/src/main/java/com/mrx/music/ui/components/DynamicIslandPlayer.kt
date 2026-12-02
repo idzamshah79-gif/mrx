@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,8 +141,10 @@ fun DynamicIslandOverlay(
     val animationsActive = visible && enabled && song != null
     var expanded by remember(song?.videoId) { mutableStateOf(false) }
 
-    if (!visible && expanded) {
-        expanded = false
+    LaunchedEffect(visible) {
+        if (!visible && expanded) {
+            expanded = false
+        }
     }
 
     BackHandler(enabled = expanded && enabled && song != null) {
@@ -354,11 +357,11 @@ private fun ExpandedIslandCard(
                     },
                 )
             }
-            .shadow(elevation = 16.dp, shape = EXPANDED_CARD_SHAPE, clip = false)
             .islandSurface(
                 shape = EXPANDED_CARD_SHAPE,
                 hazeState = hazeState,
                 fallbackColor = surfaceColors.container,
+                expandedShadow = true,
             )
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -694,21 +697,27 @@ private fun Modifier.islandSurface(
     shape: RoundedCornerShape,
     hazeState: HazeState,
     fallbackColor: Color,
+    expandedShadow: Boolean = false,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val edgeColor = Color.White.copy(alpha = 0.14f)
+    val shadowModifier = if (expandedShadow) {
+        this.shadow(elevation = 16.dp, shape = shape, clip = false)
+    } else {
+        this
+    }
 
     return when {
         useLiquidGlass && !reduceDynamicBlur ->
             this.liquidGlass(shape = shape)
         reduceDynamicBlur ->
-            this
+            shadowModifier
                 .clip(shape)
                 .background(fallbackColor, shape)
                 .border(GLASS_EDGE_WIDTH, edgeColor, shape)
         else ->
-            this
+            shadowModifier
                 .clip(shape)
                 .optimizedHazeEffect(
                     state = hazeState,

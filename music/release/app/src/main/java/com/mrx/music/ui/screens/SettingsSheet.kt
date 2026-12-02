@@ -199,6 +199,10 @@ fun SettingsScreen(
     onAccountScrobbling: () -> Unit,
     onEqualizer: () -> Unit,
     onOpenReplay: () -> Unit,
+    onOpenPosterStudio: () -> Unit = {},
+    onOpenChords: () -> Unit = {},
+    onOpenStreak: () -> Unit = {},
+    onOpenStorageManager: () -> Unit = {},
     /** Opens [DriveBackupScreen], under Backup and Restore. */
     onDriveBackup: () -> Unit,
     onLyricsSources: () -> Unit,
@@ -1580,6 +1584,15 @@ fun SettingsScreen(
         val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
         if (shows(SettingsCategory.STORAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
+            val storageManagerTitle = stringResource(R.string.storage_manager)
+            row(storageManagerTitle, "storage", "cache", "downloads", "cleanup", "size") {
+                SettingsRow(
+                    icon = SfIcons.Storage,
+                    title = storageManagerTitle,
+                    subtitle = stringResource(R.string.storage_manager_subtitle),
+                    onClick = onOpenStorageManager,
+                )
+            }
             val showCacheFolderTitle = stringResource(R.string.show_cache_folder)
             row(showCacheFolderTitle, "cache", "cached songs", "library", "folder") {
                 SettingsRow(
@@ -1660,6 +1673,33 @@ fun SettingsScreen(
                     title = replayTitle,
                     subtitle = stringResource(R.string.replay_subtitle),
                     onClick = onOpenReplay,
+                )
+            }
+            val streakTitle = stringResource(R.string.listening_streak)
+            row(streakTitle, "streak", "calendar", "goal", "stats", "habits") {
+                SettingsRow(
+                    icon = SfIcons.StarFill,
+                    title = streakTitle,
+                    subtitle = stringResource(R.string.listening_streak_subtitle),
+                    onClick = onOpenStreak,
+                )
+            }
+            val posterTitle = stringResource(R.string.poster_studio)
+            row(posterTitle, "poster", "studio", "share", "card", "photo") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = posterTitle,
+                    subtitle = stringResource(R.string.poster_studio_subtitle),
+                    onClick = onOpenPosterStudio,
+                )
+            }
+            val chordsTitle = stringResource(R.string.chords_studio)
+            row(chordsTitle, "chords", "guitar", "capo", "transpose", "fretboard") {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = chordsTitle,
+                    subtitle = stringResource(R.string.chords_studio_subtitle),
+                    onClick = onOpenChords,
                 )
             }
             val workOutGenresTitle = stringResource(R.string.work_out_genres)
@@ -1977,13 +2017,13 @@ fun SettingsScreen(
                 }
                 append("  ")
                 withLink(LinkAnnotation.Url("https://github.com/idzamshah79-gif", linkStyles)) {
-                    append("Mohd Elfie")
+                    append("MD ELFIE")
                 }
                 append("  ")
                 withLink(LinkAnnotation.Url("https://elfie-3harvard.com/", linkStyles)) {
                     append("Website")
                 }
-                append("\nMRX Music · Mohd Elfie 2026")
+                append("\nCopyright © 2026 MD ELFIE. All rights reserved.")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

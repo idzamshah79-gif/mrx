@@ -2,6 +2,7 @@ package com.mrx.music.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,8 +17,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /**
@@ -76,7 +79,13 @@ object AppUpdateChecker {
     @Volatile
     private var downloadCancelled = false
 
+    suspend fun checkNow(@Suppress("UNUSED_PARAMETER") context: Context): Boolean {
+        check()
+        return _available.value != null
+    }
+
     suspend fun check() = withContext(Dispatchers.IO) {
+        if (checkFromBackend()) return@withContext
         runCatching {
             val request = Request.Builder().url(LATEST_RELEASE_URL).build()
             val body = Http.client.newCall(request).execute().use { response ->
@@ -99,6 +108,30 @@ object AppUpdateChecker {
                 )
             }
         }
+    }
+
+    private fun checkFromBackend(): Boolean {
+        val baseUrl = BuildConfig.LISTEN_TOGETHER_SERVER.trim().trimEnd('/')
+        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) return false
+        return runCatching {
+            val req = Request.Builder().url("$baseUrl/api/v1/app/version").build()
+            val body = Http.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null else resp.body?.string()
+            } ?: return false
+            val obj = json.parseToJsonElement(body) as? JsonObject ?: return false
+            val version = obj["version"]?.jsonPrimitive?.contentOrNull?.removePrefix("v") ?: return false
+            if (!isNewer(version, BuildConfig.VERSION_NAME)) return false
+            _available.value = UpdateInfo(
+                version = version,
+                releaseUrl = obj["releaseUrl"]?.jsonPrimitive?.contentOrNull
+                    ?: "https://github.com/idzamshah79-gif/mrx/releases/latest",
+                apkUrl = obj["apkUrl"]?.jsonPrimitive?.contentOrNull,
+                apkSha256 = obj["sha256"]?.jsonPrimitive?.contentOrNull,
+                apkSize = obj["size"]?.jsonPrimitive?.longOrNull,
+                notes = obj["notes"]?.jsonPrimitive?.contentOrNull,
+            )
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -176,23 +209,37 @@ object AppUpdateChecker {
 
         runCatching {
             val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-            // Drop anything left over from an earlier attempt.
-            dir.listFiles()?.forEach { it.delete() }
-            val target = File(dir, "mrx-music-${info.version}.apk")
+            val targetName = "mrx-music-${info.version}.apk"
+            val partName = "$targetName.part"
+            dir.listFiles()?.forEach { existing ->
+                if (existing.name != partName) existing.delete()
+            }
+            val partial = File(dir, partName)
+            val target = File(dir, targetName)
+            val resumeOffset = partial.takeIf { it.isFile }?.length() ?: 0L
 
-            val request = Request.Builder().url(url).build()
-            val digest = MessageDigest.getInstance("SHA-256")
+            val reqBuilder = Request.Builder().url(url)
+            if (resumeOffset > 0L) {
+                reqBuilder.header("Range", "bytes=$resumeOffset-")
+            }
             var readTotal = 0L
-            Http.client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
+            Http.client.newCall(reqBuilder.build()).execute().use { response ->
+                check(response.isSuccessful || response.code == 206) { "Download failed: HTTP ${response.code}" }
                 val body = response.body ?: error("Empty download body")
-                val total = body.contentLength().takeIf { it > 0 }
+                val appending = response.code == 206 && resumeOffset > 0L
+                val total = if (appending) {
+                    body.contentLength().takeIf { it > 0 }?.let { it + resumeOffset } ?: info.apkSize
+                } else {
+                    body.contentLength().takeIf { it > 0 } ?: info.apkSize
+                }
+                readTotal = if (appending) resumeOffset else 0L
 
                 body.byteStream().use { input ->
-                    target.outputStream().use { output ->
+                    FileOutputStream(partial, appending).use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
                             if (downloadCancelled) {
+                                partial.delete()
                                 target.delete()
                                 _download.value = DownloadState.Idle
                                 return@withContext
@@ -200,7 +247,6 @@ object AppUpdateChecker {
                             val read = input.read(buffer)
                             if (read == -1) break
                             output.write(buffer, 0, read)
-                            digest.update(buffer, 0, read)
                             readTotal += read
                             total?.let {
                                 _download.value =
@@ -210,10 +256,10 @@ object AppUpdateChecker {
                     }
                 }
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+            val actual = sha256Hex(partial)
             val expectedSize = info.apkSize
             val failure = when {
-                expectedSize != null && readTotal != expectedSize -> "Downloaded APK size does not match the release"
+                expectedSize != null && partial.length() != expectedSize -> "Downloaded APK size does not match the release"
                 info.apkSha256 != null && !info.apkSha256.equals(actual, ignoreCase = true) ->
                     "Downloaded APK failed its SHA-256 check"
                 else -> null
@@ -221,8 +267,13 @@ object AppUpdateChecker {
             if (failure != null) {
                 // Never leave a file that failed verification where a later
                 // install could pick it up.
+                partial.delete()
                 target.delete()
                 error(failure)
+            }
+            if (!partial.renameTo(target)) {
+                partial.copyTo(target, overwrite = true)
+                partial.delete()
             }
             _download.value = DownloadState.Ready(target)
         }.onFailure { error ->
@@ -274,11 +325,32 @@ object AppUpdateChecker {
         // and TV dialogs call this straight from a click handler, so an
         // exception here would crash the app (e.g. a dev build offered the
         // release package).
-        val archive = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+        val archiveFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            0
+        }
+        val archive = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, archiveFlags) }.getOrNull()
         if (!isExpectedPackage(archive?.packageName, context.packageName)) {
             file.delete()
             _download.value = DownloadState.Failed("Downloaded APK is not ${context.packageName}")
             return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val archiveSigners = archive?.signingInfo?.apkContentsSigners
+                ?.map { sha256Bytes(it.toByteArray()) }
+                .orEmpty()
+            val installedSigners = runCatching {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES,
+                ).signingInfo?.apkContentsSigners?.map { sha256Bytes(it.toByteArray()) }.orEmpty()
+            }.getOrDefault(emptyList())
+            if (!hasCompatibleSigner(archiveSigners, installedSigners)) {
+                file.delete()
+                _download.value = DownloadState.Failed("Downloaded APK signing certificate does not match the installed app")
+                return
+            }
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(
@@ -296,6 +368,30 @@ object AppUpdateChecker {
     /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */
     internal fun isExpectedPackage(archivePackage: String?, ownPackage: String): Boolean =
         archivePackage != null && archivePackage == ownPackage
+
+    /** Verifies that an archive shares at least one signing certificate digest with the installed app. */
+    internal fun hasCompatibleSigner(archiveDigests: List<String>, installedDigests: List<String>): Boolean {
+        if (installedDigests.isEmpty()) return true
+        if (archiveDigests.isEmpty()) return false
+        return archiveDigests.any { candidate -> installedDigests.any { it.equals(candidate, ignoreCase = true) } }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+    }
+
+    private fun sha256Bytes(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
     /** A version split into its numeric dotted parts and whether it carries a "-suffix" (e.g. "-beta2"). */
     private data class ParsedVersion(val parts: List<Int>, val isPreRelease: Boolean)

@@ -8,6 +8,14 @@ import (
 	"strings"
 )
 
+func getString(key string, fallback string) string {
+	val := strings.TrimSpace(os.Getenv(key))
+	if val == "" {
+		return fallback
+	}
+	return val
+}
+
 func getInt(key string, fallback int) int {
 	val := os.Getenv(key)
 	if val == "" {
@@ -108,4 +116,22 @@ var (
 	PresenceMaxEntries      = getInt("JAM_PRESENCE_MAX_ENTRIES", 200000)
 	PresencePingsPerMinute  = getInt("JAM_PRESENCE_PINGS_PER_MINUTE", 20)
 	PresenceRateLimitMaxIPs = getInt("JAM_PRESENCE_RATE_LIMIT_MAX_IPS", 100000)
+)
+
+// Listening Streak & APK Update v1 API configuration (backward-compatible defaults).
+var (
+	StreakDataPath     = getString("MRX_STREAK_DATA_PATH", "")
+	StreakThresholdSec = getInt("MRX_STREAK_THRESHOLD_SEC", 60)
+	StreakDailyGoalSec = getInt("MRX_STREAK_DAILY_GOAL_SEC", 900)
+
+	AppPackageID      = "com.mrx.music"
+	AppVersionName    = getString("MRX_APP_VERSION_NAME", "1.10.1")
+	AppVersionCode    = getInt("MRX_APP_VERSION_CODE", 43)
+	AppMinVersionCode = getInt("MRX_APP_MIN_VERSION_CODE", 1)
+	AppReleaseNotes   = getString("MRX_APP_RELEASE_NOTES", "MRX Music v1.10.1 with Liquid Glass UI, Poster Studio, Guitar Chords, Listening Streak, and Cache Manager.")
+	AppApkURL         = getString("MRX_APP_APK_URL", "")
+	AppApkSize        = int64(getInt("MRX_APP_APK_SIZE", 0))
+	AppApkSha256      = getString("MRX_APP_APK_SHA256", "")
+	AppChannel        = getString("MRX_APP_CHANNEL", "stable")
+	AppRequired       = getBool("MRX_APP_REQUIRED", false)
 )

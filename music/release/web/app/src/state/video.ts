@@ -73,8 +73,8 @@ export function getVideoElement(): HTMLVideoElement {
     element.playsInline = true;
     element.disablePictureInPicture = true;
     element.setAttribute('aria-hidden', 'true');
-    // For browser-driven tests, next to __bcAudio.
-    if (import.meta.env.DEV) Object.assign(window, { __bcVideo: element });
+    // For browser-driven tests, next to __mrxAudio.
+    if (import.meta.env.DEV) Object.assign(window, { __mrxVideo: element });
   }
   return element;
 }

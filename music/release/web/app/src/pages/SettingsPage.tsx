@@ -1,4 +1,4 @@
-import { ChevronRight, Users } from 'lucide-react';
+import { ChevronRight, Flame, Guitar, HardDrive, Image as ImageIcon, ListMusic, Users } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
@@ -12,6 +12,7 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useTheme, type ThemePreference } from '@/state/theme';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -66,6 +67,8 @@ export default function SettingsPage() {
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const theme = useTheme((s) => s.preference);
+  const setTheme = useTheme((s) => s.setPreference);
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
   const discordText =
@@ -198,6 +201,32 @@ export default function SettingsPage() {
             {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
           </div>
         </section>
+
+        <h2 className={settingsUi.sectionHeader}>Appearance & Tools</h2>
+        <section className={settingsUi.group}>
+          <label className={settingsUi.controlRow}>
+            <span>Theme</span>
+            <Select<ThemePreference>
+              label="Theme"
+              value={theme}
+              options={[
+                { value: 'system', label: 'System Default' },
+                { value: 'light', label: 'Light Liquid Glass' },
+                { value: 'dark', label: 'Dark Liquid Glass' },
+              ]}
+              onChange={setTheme}
+            />
+          </label>
+          <LinkRow to="/playlists" icon={<Glyph Icon={ListMusic} color="#d60017" />} title="My Playlists" value="Import / Export" />
+          <LinkRow to="/poster-studio" icon={<Glyph Icon={ImageIcon} color="#1f2937" />} title="Poster Studio" value="1-5 Songs" />
+          <LinkRow to="/chords" icon={<Glyph Icon={Guitar} color="#3b82f6" />} title="Guitar Chords" value="Transpose & Capo" />
+          <LinkRow to="/streak" icon={<Glyph Icon={Flame} color="#f97316" />} title="Listening Streak" value="Daily Stats" />
+          <LinkRow to="/storage" icon={<Glyph Icon={HardDrive} color="#4b5563" />} title="Storage & Android APK" value="Caches & Releases" />
+        </section>
+
+        <p className={`${settingsUi.footer} text-center pt-4`}>
+          MRX Music (com.mrx.music) · Developed by MD ELFIE · Copyright © 2026 MD ELFIE. All rights reserved.
+        </p>
       </div>
       {lyrics && (
         <Suspense fallback={null}>

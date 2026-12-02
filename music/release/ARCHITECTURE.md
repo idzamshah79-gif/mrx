@@ -7,16 +7,16 @@ Target Root Directory: **`music/release/`**
 
 ```text
 music/release/
-├── app/          # Android mobile app (com.mrx.music) — Media3, C++/JNI, Liquid Glass, Dynamic Island, Downloads, Cast, Wear Bridge
+├── app/          # Android mobile app (com.mrx.music) — Media3, C++/JNI, Liquid Glass, Dynamic Island, Poster Studio, Chords, Streaks, Storage, Updater
 ├── shared/       # Kotlin Multiplatform (commonMain + jvmSharedMain) — Domain models, Innertube, Lyrics, Automix planner, Listen Together, Discord RPC
 ├── sharedUi/     # Compose Multiplatform UI (commonMain + jvmSharedMain + androidMain + jvmMain) — Screens, NowPlayingScreen, MeshGradient, Haze
 ├── native/       # Shared C++ DSP & ML pre-processing (analyzer/, loopmix/, ffmpeg/, onnxruntime/, third_party/signalsmith-*)
 ├── tv/           # Android TV client (com.mrx.music.tv)
 ├── wearos/       # Wear OS remote companion (com.mrx.music) + shared wearos/protocol/
-├── backend/      # Go 1.x WebSocket & REST service (Listen Together party sync, /api/presence, /api/stats/live, invite landing)
-├── web/          # pnpm workspace: web/app (React 19 + Vite 8 + Tailwind 4 for Vercel), web/extension (WXT), web/shared
-├── docs/         # Technical design & translation notes
-└── .github/      # CI/CD workflows (android.yml, tv.yml, web.yml, check.yml, deploy-backend.yml)
+├── backend/      # Go web/WebSocket service (Listen Together, streak/, /api/v1/streak*, /api/v1/app/*, /api/presence, /api/stats/live, invite landing)
+├── web/          # pnpm workspace: web/app (React 19 + Vite 8 + Tailwind 4 + Studio pages for Vercel), web/extension (WXT), web/shared
+├── tools/        # Developer tooling including tools/memory-mcp/ (Node stdio MCP graph server)
+└── docs/         # Technical design & translation notes
 ```
 
 ---
@@ -57,8 +57,9 @@ music/release/
 
 ---
 
-## 4. Backend Architecture (`backend/`)
+## 4. Backend & Tooling Architecture (`backend/`, `tools/`)
 
-- **Runtime:** Single Go HTTP + WebSocket binary (`backend/main.go`).
-- **Subsystems:** `party/` (room state, queue sync, rejoin), `hub/` (WebSocket fan-out with slow-client protection), `clock/` (server time sync), `presence/` (live listener count + SVG badge), `codes/` (6-char invite codes), `config/` (CORS/port/rate-limit).
-- **Security Boundaries:** Origin checks on WebSocket upgrades, IP rate limiting on party creation and presence pings, token-protected WebSocket subprotocol for web clients.
+- **Go Backend (`backend/`):** Single Go HTTP + WebSocket binary (`backend/main.go`, `backend/v1.go`).
+  - Subsystems: `party/` (room state, queue sync, rejoin), `hub/` (WebSocket fan-out with slow-client protection), `clock/` (server time sync), `presence/` (live listener count + SVG badge), `codes/` (6-char invite codes), `streak/` (server-computed streaks, check-in deduplication, leaderboard), `config/` (CORS/port/rate-limit/update config).
+  - Security Boundaries: Origin checks on WebSocket upgrades, IP rate limiting on party creation and presence pings, token-protected WebSocket subprotocol, URL-allowlisted GitHub download redirect (`/api/v1/app/download`).
+- **Memory MCP Server (`tools/memory-mcp/`):** Zero-dependency Node.js stdio JSON-RPC 2.0 server (`server.mjs`) persisting graph entities, relations, and architectural decisions to `memory-graph.jsonl`.

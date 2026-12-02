@@ -28,6 +28,14 @@ sealed interface AppRoute {
     data object Spotify : AppRoute
     data object Downloads : AppRoute
 
+    data object PosterStudio : AppRoute
+
+    data object Chords : AppRoute
+
+    data object Streak : AppRoute
+
+    data object StorageManager : AppRoute
+
     /** Settings → Backup and Restore → Google Drive backup. */
     data object DriveBackup : AppRoute
 

@@ -30,8 +30,10 @@ const fading = `${action} ${fadeForVolume}`;
 export function PlayerBar() {
   const sidePanel = useUi((s) => s.sidePanel);
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
-  const hasTrack = usePlayer((s) => s.nowPlaying !== null);
-  const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
+  const setFullScreen = useUi((s) => s.setFullScreen);
+  const nowPlaying = usePlayer((s) => s.nowPlaying);
+  const hasTrack = nowPlaying !== null;
+  const videoId = nowPlaying?.videoId ?? null;
   // The queue's entry for what's playing: the track menu needs the full track.
   const track = usePlayer((s) => {
     const entry = s.queue[s.index]?.track;
@@ -45,70 +47,106 @@ export function PlayerBar() {
   const [volumeOpen, setVolumeOpen] = useState(false);
 
   return (
-    // The side panel overlays the page; the pill re-centres in what's left.
-    <div
-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
-      data-panel-open={sidePanel !== null}
-    >
+    <>
+      {/* Desktop / Tablet floating Liquid Glass player pill */}
       <div
-        className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(668px,100%)] grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center rounded-pill px-4"
-        role="region"
-        aria-label="Player"
+        className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+        data-panel-open={sidePanel !== null}
       >
-        <div className="flex items-center justify-between pr-2">
-          <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
-            <ShuffleIcon size={28} />
-          </button>
-          <div className="flex items-center gap-1.5">
-            <button className={transport} disabled={!hasTrack} aria-label="Previous" onClick={previous}>
-              <BackwardIcon size={26} />
+        <div
+          className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(668px,100%)] grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center rounded-pill px-4"
+          role="region"
+          aria-label="Player"
+        >
+          <div className="flex items-center justify-between pr-2">
+            <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
+              <ShuffleIcon size={28} />
             </button>
-            <button className={transport} disabled={!hasTrack} aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
-              {playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
-            </button>
-            <button className={transport} disabled={!hasTrack || !hasNext} aria-label="Next" onClick={next}>
-              <ForwardIcon size={26} />
+            <div className="flex items-center gap-1.5">
+              <button className={transport} disabled={!hasTrack} aria-label="Previous" onClick={previous}>
+                <BackwardIcon size={26} />
+              </button>
+              <button className={transport} disabled={!hasTrack} aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+                {playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
+              </button>
+              <button className={transport} disabled={!hasTrack || !hasNext} aria-label="Next" onClick={next}>
+                <ForwardIcon size={26} />
+              </button>
+            </div>
+            <button
+              className={toggle}
+              aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
+              aria-pressed={repeat !== 'off'}
+              onClick={cycleRepeat}
+            >
+              {repeat === 'one' ? <RepeatOneIcon size={28} /> : <RepeatIcon size={28} />}
             </button>
           </div>
-          <button
-            className={toggle}
-            aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
-            aria-pressed={repeat !== 'off'}
-            onClick={cycleRepeat}
-          >
-            {repeat === 'one' ? <RepeatOneIcon size={28} /> : <RepeatIcon size={28} />}
-          </button>
-        </div>
 
-        <div className="h-full min-w-0 px-4">
-          <Lcd />
-        </div>
+          <div className="h-full min-w-0 px-4">
+            <Lcd />
+          </div>
 
-        <div
-          className="group/actions relative flex items-center justify-end gap-[9px]"
-          data-volume-open={volumeOpen || undefined}
-          onPointerLeave={() => setVolumeOpen(false)}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVolumeOpen(false);
-          }}
-        >
-          <FavoriteButton videoId={videoId} className={fading} />
-          {track && <TrackMenu track={track} className={fading} placement="above-end" />}
-          {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
-          <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
-            {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
-          </button>
-          <button
-            className={fading}
-            aria-label="Up Next"
-            aria-pressed={sidePanel === 'up-next'}
-            onClick={() => toggleSidePanel('up-next')}
+          <div
+            className="group/actions relative flex items-center justify-end gap-[9px]"
+            data-volume-open={volumeOpen || undefined}
+            onPointerLeave={() => setVolumeOpen(false)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVolumeOpen(false);
+            }}
           >
-            <UpNextIcon size={18} />
-          </button>
-          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={action} />
+            <FavoriteButton videoId={videoId} className={fading} />
+            {track && <TrackMenu track={track} className={fading} placement="above-end" />}
+            {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
+            <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
+              {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
+            </button>
+            <button
+              className={fading}
+              aria-label="Up Next"
+              aria-pressed={sidePanel === 'up-next'}
+              onClick={() => toggleSidePanel('up-next')}
+            >
+              <UpNextIcon size={18} />
+            </button>
+            <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={action} />
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Phone compact Liquid Glass mini player above home safe area */}
+      <div className="pointer-events-none hidden max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+10px)] max-sm:z-[calc(var(--z-web-chrome)-1)] max-sm:block">
+        <div
+          className="glass-pill pointer-events-auto relative flex h-13 items-center justify-between gap-2 rounded-pill px-3"
+          role="region"
+          aria-label="Mobile Player"
+        >
+          <button
+            type="button"
+            disabled={!hasTrack}
+            onClick={() => setFullScreen(true)}
+            className="flex min-w-0 flex-1 flex-col text-start disabled:opacity-70"
+          >
+            <span className="truncate type-body-emphasized text-primary">
+              {nowPlaying?.title ?? 'MRX Music'}
+            </span>
+            <span className="truncate type-caption-2 text-secondary">
+              {nowPlaying?.artist ?? 'Select a track or open MRX Studio'}
+            </span>
+          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button className="grid size-10 place-items-center rounded-full text-primary" aria-label="Lyrics" onClick={() => toggleSidePanel('lyrics')}>
+              {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
+            </button>
+            <button className="grid size-10 place-items-center rounded-full text-primary disabled:opacity-40" disabled={!hasTrack} aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+              {playing ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
+            </button>
+            <button className="grid size-10 place-items-center rounded-full text-primary disabled:opacity-40" disabled={!hasTrack || !hasNext} aria-label="Next" onClick={next}>
+              <ForwardIcon size={22} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

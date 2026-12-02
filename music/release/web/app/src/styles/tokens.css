@@ -52,10 +52,13 @@
   --radius-pill: 1000px;
 
   /* ---- Motion ------------------------------------------------------------ */
-  --ease-out-panel: cubic-bezier(0.215, 0.61, 0.355, 1);
-  --duration-panel: 0.3s;
-  --global-transition: opacity 0.1s ease-in;
-  --duration-arrow: 0.25s;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-panel: var(--ease-out);
+  --duration-panel: 0.28s;
+  --global-transition: opacity 0.12s var(--ease-out);
+  --duration-arrow: 0.24s;
 
   /* ---- z-index ----------------------------------------------------------- */
   --z-default: 1;
@@ -72,14 +75,14 @@
   --pageBG-rgb: 255, 255, 255;
 
   --systemPrimary: #000000e0;
-  --systemSecondary: #0000008f;
-  --systemTertiary: #0000007a;
+  --systemSecondary: #0000009c;
+  --systemTertiary: #00000094;
   --systemQuaternary: #0000001a;
   --systemQuinary: #0000000d;
 
   --systemPrimary-onDark: #ffffffeb;
-  --systemSecondary-onDark: #ffffffa3;
-  --systemTertiary-onDark: #ffffff66;
+  --systemSecondary-onDark: #ffffffb3;
+  --systemTertiary-onDark: #ffffff8c;
 
   --keyColor: #d60017;
   --keyColor-rgb: 214, 0, 23;
@@ -151,16 +154,78 @@
   }
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --pageBG: #1f1f1f;
+  --pageBG-rgb: 31, 31, 31;
+
+  --systemPrimary: #ffffffeb;
+  --systemSecondary: #ffffffb3;
+  --systemTertiary: #ffffff8c;
+  --systemQuaternary: #ffffff1a;
+  --systemQuinary: #ffffff0d;
+
+  --keyColor: #fa586a;
+  --keyColor-rgb: 250, 88, 106;
+  --keyColor-rollover: #ff5f7a;
+  --keyColor-pressed: #ff4661;
+  --keyColorBG: #fa233b;
+  --selectionColor: #c11b2e;
+
+  --systemRed: #ff453a;
+  --systemGreen: #32d74b;
+  --systemBlue: #0a84ff;
+  --systemGray: #98989d;
+  --systemGray2: #636366;
+  --systemGray3: #48484a;
+  --systemGray4: #3a3a3c;
+  --systemGray5: #2c2c2e;
+  --systemGray6: #1c1c1e;
+
+  --labelDivider: #ffffff1a;
+  --vibrantDivider: #ebebf530;
+
+  --glassMaterialBackground: #26262899;
+  --glassMaterialShadowColor: #00000033;
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.25;
+
+  --systemStandardThinMaterialSover: #28282880;
+  --systemStandardThickMaterialSover: #282828b3;
+  --systemHeaderMaterialSover: #1e1e1ecc;
+
+  --navSidebarSelectedState: #ffffff0d;
+  --tracklistHoverColor: #ffffff0f;
+  --shelfBG: #ffffff0d;
+  --opaqueShelfBG: #2b2b2b;
+  --footerBg: #323232;
+  --genericJoeColor: #323232;
+  --searchBarBorderColor: #ffffff26;
+  --segmentedControlBG: #7676803d;
+  --segmentedControlSelectedBG: #636366;
+  --button-pill-color: #000000;
+  --button-pill-background-color: #ffffff;
+  --radiosityShadowColor: #0000004d;
+  --dialogShadowColor: #0000008c;
+
+  --containerInnerStroke: #ffffff;
+  --containerInnerStrokeAlpha: 0.25;
+
+  --skeleton-fill: #ffffff12;
+  --skeleton-shimmer: #ffffff14;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
 
     --pageBG: #1f1f1f;
     --pageBG-rgb: 31, 31, 31;
 
     --systemPrimary: #ffffffeb;
-    --systemSecondary: #ffffffa3;
-    --systemTertiary: #ffffff66;
+    --systemSecondary: #ffffffb3;
+    --systemTertiary: #ffffff8c;
     --systemQuaternary: #ffffff1a;
     --systemQuinary: #ffffff0d;
 
@@ -212,6 +277,25 @@
 
     --skeleton-fill: #ffffff12;
     --skeleton-shimmer: #ffffff14;
+  }
+}
+
+/* Reduced transparency accessibility (apple-design §14). */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glassMaterialBackground: #f4f4f6;
+    --glassMaterialBackdropFilter: none;
+  }
+  :root[data-theme='dark'] {
+    --glassMaterialBackground: #242426;
+    --glassMaterialBackdropFilter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --glassMaterialBackground: #242426;
+    --glassMaterialBackdropFilter: none;
   }
 }
 

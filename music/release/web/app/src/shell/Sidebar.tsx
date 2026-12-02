@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, Flame, Guitar, HardDrive, Image as ImageIcon, ListMusic, Moon, Settings, Sun, SunMoon } from 'lucide-react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -21,6 +21,7 @@ import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+import { useTheme } from '@/state/theme';
 import { useUi } from '@/state/ui';
 import { AccountButton } from './AccountButton';
 
@@ -140,7 +141,10 @@ export function Sidebar() {
   const update = useExtensionUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
+  const theme = useTheme((s) => s.preference);
+  const cycleTheme = useTheme((s) => s.cycle);
   const close = () => setDrawerOpen(false);
+  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon;
 
   return (
     <>
@@ -159,6 +163,39 @@ export function Sidebar() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto pr-3 pl-5 [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
+          <h2 className={sectionHeader}>MRX Studio</h2>
+          <ul className={list}>
+            <li>
+              <PrefetchNavLink to="/playlists" className={item} onClick={close}>
+                <span className={icon}><ListMusic size={17} strokeWidth={1.8} /></span>
+                <span className={navLabel}>My Playlists</span>
+              </PrefetchNavLink>
+            </li>
+            <li>
+              <PrefetchNavLink to="/poster-studio" className={item} onClick={close}>
+                <span className={icon}><ImageIcon size={17} strokeWidth={1.8} /></span>
+                <span className={navLabel}>Poster Studio</span>
+              </PrefetchNavLink>
+            </li>
+            <li>
+              <PrefetchNavLink to="/chords" className={item} onClick={close}>
+                <span className={icon}><Guitar size={17} strokeWidth={1.8} /></span>
+                <span className={navLabel}>Guitar Chords</span>
+              </PrefetchNavLink>
+            </li>
+            <li>
+              <PrefetchNavLink to="/streak" className={item} onClick={close}>
+                <span className={icon}><Flame size={17} strokeWidth={1.8} /></span>
+                <span className={navLabel}>Listening Streak</span>
+              </PrefetchNavLink>
+            </li>
+            <li>
+              <PrefetchNavLink to="/storage" className={item} onClick={close}>
+                <span className={icon}><HardDrive size={17} strokeWidth={1.8} /></span>
+                <span className={navLabel}>Storage & APK</span>
+              </PrefetchNavLink>
+            </li>
+          </ul>
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
@@ -176,15 +213,27 @@ export function Sidebar() {
             )}
           </PrefetchNavLink>
           <AccountButton />
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <a className="inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
-              <span>Get the Android app</span>
+              <span>Android APK</span>
               <ArrowUpRight size={14} strokeWidth={2} />
             </a>
-            <PrefetchNavLink to="/settings" className="grid size-7 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary" aria-label="Settings" title="Settings" onClick={close}>
-              <Settings size={17} strokeWidth={1.9} />
-            </PrefetchNavLink>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={cycleTheme}
+                className="grid size-8 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary"
+                aria-label={`Theme mode: ${theme}`}
+                title={`Theme: ${theme}`}
+              >
+                <ThemeIcon size={16} strokeWidth={1.9} />
+              </button>
+              <PrefetchNavLink to="/settings" className="grid size-8 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary" aria-label="Settings" title="Settings" onClick={close}>
+                <Settings size={17} strokeWidth={1.9} />
+              </PrefetchNavLink>
+            </div>
           </div>
+          <p className="px-1 type-caption-2 text-tertiary">MD ELFIE · MRX Music</p>
         </div>
       </nav>
       {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-sm:block" onClick={close} aria-hidden="true" />}

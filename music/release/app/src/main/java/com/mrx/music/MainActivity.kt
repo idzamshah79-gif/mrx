@@ -198,6 +198,10 @@ import com.mrx.music.ui.screens.SignatureApiEditor
 import com.mrx.music.ui.screens.SettingsScreen
 import com.mrx.music.ui.screens.SourceEditorAlert
 import com.mrx.music.ui.screens.SourcesScreen
+import com.mrx.music.ui.screens.ChordsScreen
+import com.mrx.music.ui.screens.StorageManagementScreen
+import com.mrx.music.ui.screens.StreakScreen
+import com.mrx.music.ui.replay.PosterStudioScreen
 import com.mrx.music.data.sources.TrackMatcher
 import com.mrx.music.ui.screens.SpotifyCanvasAuthScreen
 import com.mrx.music.ui.screens.SpotifyLibraryScreen
@@ -3271,6 +3275,35 @@ private fun MrxMusicApp(
                                 onChosen = { navigator.pop() },
                                 contentPadding = listPadding,
                             )
+                        } else if (pageRoute == AppRoute.PosterStudio) {
+                            val offlinePlaylists by com.mrx.music.data.OfflinePlaylists.playlists.collectAsStateWithLifecycle()
+                            val localPlaylists by com.mrx.music.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+                            val recentHistory = (historyState as? UiState.Success)?.data.orEmpty()
+                            val candidates = remember(offlinePlaylists, localPlaylists, recentHistory, player.song) {
+                                buildList {
+                                    player.song?.let(::add)
+                                    addAll(recentHistory)
+                                    offlinePlaylists.forEach { addAll(it.songs) }
+                                    localPlaylists.forEach { addAll(it.songs) }
+                                }.distinctBy { it.videoId }
+                            }
+                            PosterStudioScreen(
+                                candidateSongs = candidates,
+                                currentSong = player.song,
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.Chords) {
+                            ChordsScreen(
+                                song = player.song,
+                                positionMs = player.position,
+                                durationMs = player.durationMs,
+                                isPlaying = player.isPlaying,
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.Streak) {
+                            StreakScreen(contentPadding = listPadding)
+                        } else if (pageRoute == AppRoute.StorageManager) {
+                            StorageManagementScreen(contentPadding = listPadding)
                         } else if (pageRoute is AppRoute.SettingsChoice) {
                             SettingsChoicePage(
                                 choice = pageRoute.choice,
@@ -3299,6 +3332,10 @@ private fun MrxMusicApp(
                                     replayLandingPage = ReplayStoryPage.INTRO
                                     navigator.push(AppRoute.Replay)
                                 },
+                                onOpenPosterStudio = { navigator.push(AppRoute.PosterStudio) },
+                                onOpenChords = { navigator.push(AppRoute.Chords) },
+                                onOpenStreak = { navigator.push(AppRoute.Streak) },
+                                onOpenStorageManager = { navigator.push(AppRoute.StorageManager) },
                                 onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                 onLyricsSources = { showLyricsSources = true },
                                 onTranslationLanguage = { showTranslationLanguage = true },
@@ -4010,6 +4047,10 @@ private fun MrxMusicApp(
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.Replay -> stringResource(R.string.replay)
+                        AppRoute.PosterStudio -> stringResource(R.string.poster_studio)
+                        AppRoute.Chords -> stringResource(R.string.chords_studio)
+                        AppRoute.Streak -> stringResource(R.string.listening_streak)
+                        AppRoute.StorageManager -> stringResource(R.string.storage_manager)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                             detail != null -> detail.title
@@ -4492,7 +4533,11 @@ private fun MrxMusicApp(
                     controlsLocked = controlsLocked,
                     visible = !showNowPlaying &&
                         !isSearchBarActive &&
-                        route != AppRoute.ListenTogether,
+                        route != AppRoute.ListenTogether &&
+                        !isReleaseDetail &&
+                        !isLocalDetail &&
+                        detailActiveShelf == null &&
+                        !detailSearching,
                     hazeState = hazeState,
                     onPlayPause = { togglePlayPause() },
                     onNext = { controller?.seekToNextMediaItem() },

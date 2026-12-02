@@ -6,12 +6,12 @@
 #include <cstddef>
 #include <iostream>
 
-using mrx-music::usb::IsoPacketView;
-using mrx-music::usb::packetCompleted;
-using mrx-music::usb::packetMusicBytes;
-using mrx-music::usb::packetShort;
-using mrx-music::usb::packetUnsentLength;
-using mrx-music::usb::packetUnsentOffset;
+using mrx_music::usb::IsoPacketView;
+using mrx_music::usb::packetCompleted;
+using mrx_music::usb::packetMusicBytes;
+using mrx_music::usb::packetShort;
+using mrx_music::usb::packetUnsentLength;
+using mrx_music::usb::packetUnsentOffset;
 
 // Sums packetMusicBytes over one transfer, the way the transport does.
 static std::size_t transferMusicBytes(const IsoPacketView *packets, int count, std::size_t musicBytes) {
