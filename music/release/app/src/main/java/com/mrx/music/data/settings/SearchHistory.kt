@@ -59,6 +59,7 @@ object SearchHistory {
     private fun saveAddon(value: List<String>) {
         _addonRecent.value = value
         prefs.edit().putString(KEY_ADDON_HISTORY, json.encodeToString(addonSerializer, value)).apply()
+        com.mrx.music.db.LocalLibraryRepository.syncAddonSearchHistory(value)
     }
 
     fun init(context: Context) {
@@ -102,6 +103,7 @@ object SearchHistory {
     private fun save(value: List<SearchHistoryEntity>) {
         _recent.value = value
         prefs.edit().putString(KEY_HISTORY, json.encodeToString(serializer, value)).apply()
+        com.mrx.music.db.LocalLibraryRepository.syncEntitySearchHistory(value)
     }
 
     private const val KEY_HISTORY = "search_history"

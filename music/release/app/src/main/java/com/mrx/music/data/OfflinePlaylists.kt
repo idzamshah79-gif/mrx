@@ -272,6 +272,7 @@ object OfflinePlaylists {
                 )
             }
             prefs.edit().putString(KEY_PLAYLISTS, array.toString()).apply()
+            com.mrx.music.db.LocalLibraryRepository.syncOfflinePlaylists(list)
         }.onFailure { DebugLog.w("MRX Music", "Offline playlists not saved: ${it.message}") }
     }
 

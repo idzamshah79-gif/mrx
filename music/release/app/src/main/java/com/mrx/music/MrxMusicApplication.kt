@@ -151,6 +151,7 @@ class MrxMusicApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        com.mrx.music.data.settings.SettingsDataStore.init(this)
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.
         ScrobbleRetry.install(this)
@@ -227,6 +228,21 @@ class MrxMusicApplication : Application(), SingletonImageLoader.Factory, Configu
             }
         }
         recordInit.join()
+        com.mrx.music.db.LocalLibraryRepository.init(this)
+        com.mrx.music.db.LocalLibraryRepository.syncOfflinePlaylists(
+            com.mrx.music.data.OfflinePlaylists.playlists.value,
+        )
+        com.mrx.music.db.LocalLibraryRepository.syncLocalPlaylists(
+            com.mrx.music.data.spotify.LocalPlaylistStore.playlists.value,
+        )
+        com.mrx.music.db.LocalLibraryRepository.syncSavedDownloads(Downloads.savedMetadataSnapshot())
+        com.mrx.music.db.LocalLibraryRepository.syncEntitySearchHistory(SearchHistory.recent.value)
+        com.mrx.music.db.LocalLibraryRepository.syncAddonSearchHistory(SearchHistory.addonRecent.value)
+        LastPlayed.load()?.let { snap ->
+            snap.songs.getOrNull(snap.index)?.let { current ->
+                com.mrx.music.db.LocalLibraryRepository.updateTrackProgress(current, snap.positionMs)
+            }
+        }
         // Deliberately still on the main thread: init registers a lifecycle
         // observer, and Android refuses addObserver off it. The join above is
         // what lets it read a record that is already loaded rather than racing

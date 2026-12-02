@@ -75,7 +75,7 @@ export function sanitizeBackendUrl(
     const parsed = new URL(trimmed);
     if (!parsed.host) return null;
     if (parsed.protocol === 'https:') return `${parsed.protocol}//${parsed.host}`;
-    if (parsed.protocol === 'http:' && (allowLocalhostHttp || isLoopbackHost(parsed.hostname))) {
+    if (parsed.protocol === 'http:' && allowLocalhostHttp && isLoopbackHost(parsed.hostname)) {
       return `${parsed.protocol}//${parsed.host}`;
     }
     return null;
@@ -122,7 +122,9 @@ export const useBackendStatus = create<BackendStatusState>(() => ({
 }));
 
 export function configureBackendClient(opts: BackendClientOptions = {}): void {
-  const allowLocal = opts.allowLocalhostHttp ?? true;
+  const allowLocal =
+    opts.allowLocalhostHttp ??
+    (typeof window !== 'undefined' && isLoopbackHost(window.location.hostname));
   const nextPrimary = sanitizeBackendUrl(opts.primaryUrl ?? config.partyServerUrl, allowLocal) ?? '';
   const nextSecondary = sanitizeBackendUrl(opts.secondaryUrl, allowLocal) ?? '';
   const nextFailover = Boolean(opts.failoverEnabled && nextSecondary && nextSecondary !== nextPrimary);
@@ -204,7 +206,7 @@ export async function requestBackendRaw(
   } = options;
 
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  const override = sanitizeBackendUrl(baseUrlOverride, true);
+  const override = sanitizeBackendUrl(baseUrlOverride);
   const targets = override
     ? [override]
     : failoverEnabled && secondaryUrl

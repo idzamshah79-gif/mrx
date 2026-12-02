@@ -57,7 +57,9 @@
     private java.nio.ByteBuffer growOutputBuffer(androidx.media3.decoder.SimpleDecoderOutputBuffer, int);
 }
 
-# ---- Serialization --------------------------------------------------------------
+# ---- Serialization & Local Database ---------------------------------------------
+-keep class * extends androidx.room.RoomDatabase { *; }
+-dontwarn androidx.room.**
 # protobuf-lite reads its generated messages' fields reflectively.
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 # Ktor resolves serializers and engine pieces by type at runtime.

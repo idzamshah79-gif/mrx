@@ -211,6 +211,8 @@ object Downloads {
         }
     }
 
+    internal fun savedMetadataSnapshot(): Map<String, SavedSongMetadata> = _savedMetadata.value
+
     internal fun hasPersistedJobs(): Boolean = synchronized(lock) { pendingJobs.isNotEmpty() }
 
     /** Set by [DownloadService] for its lifetime. */
@@ -894,6 +896,7 @@ object Downloads {
                 .putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
                 .apply()
         }
+        com.mrx.music.db.LocalLibraryRepository.syncSavedDownloads(metaMap)
     }
 
     private val recordLock = Any()
