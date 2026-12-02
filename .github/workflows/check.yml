@@ -69,23 +69,45 @@ jobs:
           set -euo pipefail
           ./gradlew :shared:jvmTest
 
-      - name: Tests
+      - name: Android Dev & Prod Unit Tests
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew testDevDebugUnitTest
+          ./gradlew :app:testDevDebugUnitTest :app:testProdDebugUnitTest
+          python3 -c '
+import glob, xml.etree.ElementTree as ET
+for suite_dir in ["shared/build/test-results/jvmTest", "app/build/test-results/testDevDebugUnitTest", "app/build/test-results/testProdDebugUnitTest"]:
+    total = failures = skipped = errors = 0
+    for path in sorted(glob.glob(f"{suite_dir}/TEST-*.xml")):
+        root = ET.parse(path).getroot()
+        total += int(root.attrib.get("tests", 0))
+        failures += int(root.attrib.get("failures", 0))
+        errors += int(root.attrib.get("errors", 0))
+        skipped += int(root.attrib.get("skipped", 0))
+    print(f"TEST SUMMARY {suite_dir}: total={total} passed={total - failures - errors - skipped} failures={failures} errors={errors} skipped={skipped}")
+'
 
-      - name: Build the dev APK
+      - name: Build DevDebug and ProdDebug (com.mrx.music) APKs & Checksums
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew assembleDevDebug
+          ./gradlew :app:assembleDevDebug :app:assembleProdDebug
+          echo "=== DEV DEBUG APKS (com.dev.mrx.music) ==="
+          sha256sum app/build/outputs/apk/dev/debug/*.apk
+          echo "=== PROD DEBUG APKS (com.mrx.music) ==="
+          sha256sum app/build/outputs/apk/prod/debug/*.apk
 
       - name: Upload the dev APK
         uses: actions/upload-artifact@v4
         with:
           name: mrx-music-dev-debug
           path: music/release/app/build/outputs/apk/dev/debug/*.apk
+
+      - name: Upload the prod-debug APK (com.mrx.music)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrx-music-prod-debug
+          path: music/release/app/build/outputs/apk/prod/debug/*.apk
 
       - name: Upload test reports
         if: failure()

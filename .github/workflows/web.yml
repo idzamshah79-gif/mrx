@@ -10,6 +10,7 @@ on:
     paths:
       - 'music/release/web/**'
       - '.github/workflows/web.yml'
+  workflow_dispatch:
 
 concurrency:
   group: web-${{ github.workflow }}-${{ github.ref }}
@@ -45,6 +46,16 @@ jobs:
         run: pnpm test
 
       - name: Build
-        run: pnpm build
+        run: |
+          set -euo pipefail
+          pnpm build
+          echo "=== WEB DIST MANIFEST & CHECKSUMS ==="
+          sha256sum app/dist/index.html app/dist/assets/*.js
         env:
-          VITE_PARTY_SERVER_URL: https://party.example.com
+          VITE_PARTY_SERVER_URL: https://mrx-music-rust-backend.onrender.com
+
+      - name: Upload Web production bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrx-music-web-dist
+          path: music/release/web/app/dist/

@@ -82,10 +82,21 @@ object ListeningRecorder {
         val counts = !playCounted && playedThisTrack >= threshold
         if (counts) playCounted = true
 
-        ListeningStats.record(enriched(song), step, counts)
+        val enrichedSong = enriched(song)
+        ListeningStats.record(enrichedSong, step, counts)
         ListeningStreakStore.onPlaybackDelta(step)
 
-        if (++samplesSinceFlush >= FLUSH_EVERY) {
+        val shouldFlush = ++samplesSinceFlush >= FLUSH_EVERY
+        if (counts || shouldFlush) {
+            com.mrx.music.db.LocalLibraryRepository.recordPlaySample(
+                song = enrichedSong,
+                listenedMs = playedThisTrack,
+                countsAsPlay = counts,
+                positionMs = playedThisTrack,
+                durationMs = length,
+            )
+        }
+        if (shouldFlush) {
             samplesSinceFlush = 0
             ListeningStats.flush()
         }
