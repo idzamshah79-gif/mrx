@@ -1,5 +1,5 @@
 # Multi-stage build for MRX Music Rust backend on Render
-FROM rust:1.85-slim-bookworm AS builder
+FROM rust:1.100-slim-bookworm AS builder
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config ca-certificates && rm -rf /var/lib/apt/lists/*
