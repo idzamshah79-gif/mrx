@@ -1034,7 +1034,7 @@ async fn handle_invite_landing(
     };
 
     let encoded_code = utf8_percent_encode(&code, NON_ALPHANUMERIC).to_string();
-    let encoded_origin = utf8_percent_encode(&origin, NON_ALPHANUMERIC).to_string();
+    let encoded_origin: String = url::form_urlencoded::byte_serialize(origin.as_bytes()).collect();
     let deep_link = format!("mrx-music://party/{encoded_code}?server={encoded_origin}");
     let intent_uri = format!(
         "intent://party/{encoded_code}?server={encoded_origin}#Intent;scheme=mrx-music;end"

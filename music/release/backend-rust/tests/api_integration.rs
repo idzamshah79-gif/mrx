@@ -37,6 +37,7 @@ async fn spawn_test_server(
 #[tokio::test]
 async fn rest_health_time_party_and_updater_contracts() {
     let (base, _state) = spawn_test_server(None, |cfg| {
+        cfg.create_rate_per_minute = 3;
         cfg.app_apk_url =
             "https://github.com/idzamshah79-gif/mrx/releases/download/v1.10.1/MrxMusic-v1.10.1.apk"
                 .into();
