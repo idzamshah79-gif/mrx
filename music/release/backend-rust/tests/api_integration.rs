@@ -636,8 +636,8 @@ async fn postgres_migrations_and_streak_party_persistence() {
     let (older_snap, newer_snap) = {
         let mut p = party_arc.lock().await;
         let older = p.clone();
-        p.set_host_only_control(&p.ordered_members()[0].member_id.clone(), true)
-            .unwrap();
+        let host_id = p.ordered_members()[0].member_id.clone();
+        p.set_host_only_control(&host_id, true).unwrap();
         let newer = p.clone();
         assert!(newer.snapshot_seq > older.snapshot_seq);
         (older, newer)
