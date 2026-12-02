@@ -846,6 +846,10 @@ impl PartyStore {
         self.parties.read().await.len()
     }
 
+    pub async fn is_empty(&self) -> bool {
+        self.parties.read().await.is_empty()
+    }
+
     pub async fn member_count(&self) -> usize {
         let list: Vec<Arc<Mutex<Party>>> = self.parties.read().await.values().cloned().collect();
         let mut total = 0;
@@ -870,12 +874,12 @@ impl PartyStore {
         }
         for _ in 0..12 {
             let code = codes::new_code();
-            if !map.contains_key(&code) {
+            if let std::collections::hash_map::Entry::Vacant(e) = map.entry(code) {
                 let p = Arc::new(Mutex::new(Party::new_with_max_members(
-                    code.clone(),
+                    e.key().clone(),
                     max_members,
                 )));
-                map.insert(code, Arc::clone(&p));
+                e.insert(Arc::clone(&p));
                 return Ok(p);
             }
         }

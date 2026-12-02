@@ -74,7 +74,7 @@ private val REDACTIONS = listOf(
         """(?i)([?&](?:access_token|token|sig|lsig|signature|api_?key|key|auth|proof|cookie|pot|session|secret|code|password)=)[^&\s]+""",
     ),
     Regex("""(?i)(authorization:\s*(?:bearer|token|basic)\s+)[^\s,]+"""),
-    Regex("""(?i)(x-mrx-music-(?:token|proof):\s*)[^\s,]+"""),
+    Regex("""(?i)(x-mrx-?music-(?:token|proof):\s*)[^\s,]+"""),
     Regex("""(?i)((?:set-)?cookie:\s*)[^\r\n]+"""),
 )
 

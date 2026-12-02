@@ -669,7 +669,7 @@ fn resolve_local_date(
 fn anonymized_handle(client_id: &str) -> String {
     let digest = Sha256::digest(client_id.as_bytes());
     let hex_str = hex::encode(digest);
-    format!("Mrx-{}", &hex_str[..6].to_ascii_uppercase())
+    format!("Mrx-{}", hex_str[..6].to_ascii_uppercase())
 }
 
 #[cfg(test)]

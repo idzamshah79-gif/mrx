@@ -1243,7 +1243,7 @@ async fn handle_socket_frame(
 
     enum FollowUp {
         None,
-        Persist(crate::party::Party),
+        Persist(Box<crate::party::Party>),
     }
 
     let mut follow_up = FollowUp::None;
@@ -1341,7 +1341,7 @@ async fn handle_socket_frame(
                         state
                             .hub
                             .broadcast(&code, &activity_frame(&actor_name, action, obj), None);
-                        follow_up = FollowUp::Persist(p.clone());
+                        follow_up = FollowUp::Persist(Box::new(p.clone()));
                     }
                     Err((err_code, err_msg)) => {
                         state.hub.send(
