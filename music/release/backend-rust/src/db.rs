@@ -12,8 +12,12 @@ pub fn build_connect_options(
     database_url: &str,
     statement_cache_capacity: usize,
 ) -> Result<PgConnectOptions, &'static str> {
-    let opts = PgConnectOptions::from_str(database_url.trim())
-        .map_err(|_| "invalid DATABASE_URL format")?;
+    let trimmed = database_url.trim();
+    let parsed = url::Url::parse(trimmed).map_err(|_| "invalid DATABASE_URL format")?;
+    if !matches!(parsed.scheme(), "postgres" | "postgresql") || parsed.host_str().is_none() {
+        return Err("invalid DATABASE_URL format");
+    }
+    let opts = PgConnectOptions::from_str(trimmed).map_err(|_| "invalid DATABASE_URL format")?;
     Ok(opts.statement_cache_capacity(statement_cache_capacity))
 }
 
@@ -123,14 +127,19 @@ mod tests {
 
     #[test]
     fn rejects_malformed_database_url_without_leaking_credentials() {
-        let err = build_connect_options("not-a-valid-pg-uri://secret-pass", 0)
-            .expect_err("invalid URI should fail");
-        assert_eq!(err, "invalid DATABASE_URL format");
-        assert!(!err.contains("secret-pass"));
+        for bad in [
+            "not-a-valid-pg-uri://secret-pass",
+            "http://user:secret-pass@example.com/db",
+            "postgresql://user:secret-pass@:notaport/db",
+        ] {
+            let err = build_connect_options(bad, 0).expect_err("invalid URI should fail");
+            assert_eq!(err, "invalid DATABASE_URL format");
+            assert!(!err.contains("secret-pass"));
+        }
     }
 
-    #[test]
-    fn builds_lazy_pool_without_panicking_when_database_is_unreachable() {
+    #[tokio::test]
+    async fn builds_lazy_pool_without_panicking_when_database_is_unreachable() {
         let mut cfg = AppConfig::from_env();
         cfg.database_url =
             Some("postgresql://user:pass@127.0.0.1:59999/nonexistent?sslmode=disable".into());
