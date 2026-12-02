@@ -20,10 +20,12 @@ describe('centralized Web backendClient', () => {
 
   it('enforces HTTPS for non-loopback URLs and builds WebSocket URLs safely', () => {
     expect(sanitizeBackendUrl('http://mrx-music-rust-backend.onrender.com', false)).toBeNull();
+    expect(sanitizeBackendUrl('http://mrx-music-rust-backend.onrender.com', true)).toBeNull();
     expect(sanitizeBackendUrl(`${DEFAULT_RENDER_BACKEND_URL}/`, false)).toBe(
       DEFAULT_RENDER_BACKEND_URL,
     );
     expect(sanitizeBackendUrl('http://127.0.0.1:8000/', true)).toBe('http://127.0.0.1:8000');
+    expect(sanitizeBackendUrl('http://127.0.0.1:8000/', false)).toBeNull();
     expect(backendWebSocketUrl(DEFAULT_RENDER_BACKEND_URL, '/ws/parties/ABC123')).toBe(
       'wss://mrx-music-rust-backend.onrender.com/ws/parties/ABC123',
     );
