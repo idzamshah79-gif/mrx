@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +30,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -52,6 +57,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +112,10 @@ fun PosterStudioScreen(
     val artworkBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var songQuery by remember { mutableStateOf("") }
+    var dragCardsTarget by remember { mutableStateOf(true) }
+    var imageError by remember { mutableStateOf<String?>(null) }
+    val latestState by rememberUpdatedState(state)
 
     fun updateState(next: PosterPolicy.StudioState) {
         undoStack.push(next)
@@ -121,6 +131,7 @@ fun PosterStudioScreen(
     LaunchedEffect(photoUri) {
         val uri = photoUri ?: run {
             photoBitmap = null
+            imageError = null
             return@LaunchedEffect
         }
         val req = ImageRequest.Builder(context)
@@ -128,7 +139,15 @@ fun PosterStudioScreen(
             .size(1600)
             .allowHardware(false)
             .build()
-        photoBitmap = (SingletonImageLoader.get(context).execute(req) as? SuccessResult)?.image?.toBitmap()
+        val decoded = (SingletonImageLoader.get(context).execute(req) as? SuccessResult)?.image?.toBitmap()
+        if (decoded == null) {
+            photoBitmap = null
+            imageError = "Unsupported or corrupted image file. Please select another JPG or PNG photo."
+            Toast.makeText(context, imageError, Toast.LENGTH_SHORT).show()
+        } else {
+            imageError = null
+            photoBitmap = decoded
+        }
     }
 
     LaunchedEffect(state.songs) {
@@ -192,7 +211,26 @@ fun PosterStudioScreen(
                         .fillMaxWidth(0.76f)
                         .aspectRatio(state.aspect.widthPx.toFloat() / state.aspect.heightPx.toFloat())
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black),
+                        .background(Color.Black)
+                        .pointerInput(dragCardsTarget) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val cur = latestState
+                                val w = size.width.coerceAtLeast(1).toFloat()
+                                val h = size.height.coerceAtLeast(1).toFloat()
+                                if (dragCardsTarget) {
+                                    state = cur.copy(
+                                        cardOffsetX = PosterPolicy.clampCardOffset(cur.cardOffsetX + dragAmount.x / w),
+                                        cardOffsetY = PosterPolicy.clampCardOffset(cur.cardOffsetY + dragAmount.y / h),
+                                    )
+                                } else {
+                                    state = cur.copy(
+                                        panX = PosterPolicy.clampPan(cur.panX + (dragAmount.x / w) * 2f),
+                                        panY = PosterPolicy.clampPan(cur.panY + (dragAmount.y / h) * 2f),
+                                    )
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     previewBitmap?.let { bmp ->
@@ -203,6 +241,30 @@ fun PosterStudioScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(onClick = { dragCardsTarget = !dragCardsTarget }) {
+                        Text(if (dragCardsTarget) "Drag Mode: Cards" else "Drag Mode: Photo")
+                    }
+                    if (state.cardOffsetX != 0f || state.cardOffsetY != 0f || state.panX != 0f || state.panY != 0f) {
+                        OutlinedButton(
+                            onClick = {
+                                updateState(state.copy(cardOffsetX = 0f, cardOffsetY = 0f, panX = 0f, panY = 0f))
+                            },
+                        ) {
+                            Text("Reset Position")
+                        }
+                    }
+                }
+                imageError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }
@@ -338,6 +400,14 @@ fun PosterStudioScreen(
         }
 
         item(key = "poster:songs") {
+            val filteredPool = remember(pool, songQuery) {
+                val q = songQuery.trim()
+                if (q.isEmpty()) pool.take(25)
+                else pool.filter {
+                    it.title.contains(q, ignoreCase = true) ||
+                        it.artist.contains(q, ignoreCase = true)
+                }.take(30)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,14 +422,78 @@ fun PosterStudioScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (state.songs.isNotEmpty()) {
+                    state.songs.forEachIndexed { idx, song ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${idx + 1}. ${song.title}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = song.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                enabled = idx > 0,
+                                onClick = {
+                                    haptics.play(Haptic.Select)
+                                    updateState(state.copy(songs = PosterPolicy.moveTrack(state.songs, idx, idx - 1)))
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                enabled = idx < state.songs.lastIndex,
+                                onClick = {
+                                    haptics.play(Haptic.Select)
+                                    updateState(state.copy(songs = PosterPolicy.moveTrack(state.songs, idx, idx + 1)))
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptics.play(Haptic.Select)
+                                    updateState(state.copy(songs = state.songs.filterNot { it.videoId == song.videoId }))
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove track", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
                 if (pool.isEmpty()) {
                     Text(
-                        text = "Play songs or open a playlist first to pin up to 5 tracks on your poster.",
+                        text = "Play songs or open a playlist first to pin 1 to 5 tracks on your poster.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    pool.take(25).forEach { song ->
+                    OutlinedTextField(
+                        value = songQuery,
+                        onValueChange = { songQuery = it },
+                        label = { Text("Search songs in library or queue") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    filteredPool.forEach { song ->
                         val checked = state.songs.any { it.videoId == song.videoId }
                         val canAdd = checked || state.songs.size < PosterPolicy.MAX_TRACKS
                         Row(
@@ -406,6 +540,7 @@ fun PosterStudioScreen(
         }
 
         item(key = "poster:export") {
+            val canExport = !exporting && previewBitmap != null && PosterPolicy.hasExportableSelection(state.songs)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -413,7 +548,7 @@ fun PosterStudioScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Button(
-                    enabled = !exporting && previewBitmap != null,
+                    enabled = canExport,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         exporting = true
@@ -435,7 +570,7 @@ fun PosterStudioScreen(
                 }
 
                 FilledTonalButton(
-                    enabled = !exporting && previewBitmap != null,
+                    enabled = canExport,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         exporting = true
@@ -457,7 +592,7 @@ fun PosterStudioScreen(
                 }
 
                 OutlinedButton(
-                    enabled = !exporting && previewBitmap != null,
+                    enabled = canExport,
                     onClick = {
                         exporting = true
                         scope.launch {

@@ -1,3 +1,4 @@
+import { activeBackendBaseUrl, requestBackendJson } from '@/api/backendClient';
 import { config } from '@/config';
 
 export const STREAK_THRESHOLD_SECONDS = 60;
@@ -210,15 +211,20 @@ export async function flushPendingCheckIns(
   fetchImpl: typeof fetch = fetch,
 ): Promise<StreakStoreState> {
   let state = readStreakState();
-  const baseUrl = config.partyServerUrl.trim().replace(/\/+$/, '');
+  const baseUrl = activeBackendBaseUrl() || config.partyServerUrl.trim().replace(/\/+$/, '');
   if (!baseUrl || state.pendingCheckIns.length === 0) return state;
 
   const remaining: PendingCheckIn[] = [];
   for (const item of state.pendingCheckIns) {
     try {
-      const resp = await fetchImpl(`${baseUrl}/api/v1/streak/check-in`, {
+      await requestBackendJson('/api/v1/streak/check-in', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        baseUrlOverride: baseUrl,
+        fetchImpl,
+        idempotencyKey: item.sessionId,
+        maxAttempts: 2,
+        initialBackoffMs: 150,
+        headers: { 'X-Client-ID': state.clientId },
         body: JSON.stringify({
           clientId: state.clientId,
           sessionId: item.sessionId,
@@ -228,11 +234,9 @@ export async function flushPendingCheckIns(
           timezoneOffsetMinutes: item.timezoneOffsetMinutes,
         }),
       });
-      if (!resp.ok) {
-        if (resp.status >= 400 && resp.status < 500) continue; // drop invalid payload rather than wedge queue
-        remaining.push(item);
-      }
-    } catch {
+    } catch (err) {
+      const status = typeof err === 'object' && err !== null && 'status' in err ? Number((err as { status: unknown }).status) : 0;
+      if (status >= 400 && status < 500) continue; // drop invalid payload rather than wedge queue
       remaining.push(item);
     }
   }

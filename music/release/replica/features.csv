@@ -1,0 +1,18 @@
+feature,area,priority,original,clone,notes
+Audio playback engine (Media3 ExoPlayer + FFmpeg + DSD + USB DAC),playback,must,yes,yes,Preserved and rebuilt under com.mrx.music and mrx_music:: C++ namespaces
+Background playback + MediaLibraryService + Lockscreen + Android Auto,playback,must,yes,yes,Preserved in PlaybackService with MRX Music notification icon
+Search + Home + Explore + Library (Albums Artists Songs Genres),library,must,yes,yes,Preserved across :app :sharedUi and web/app
+Lyrics display + word/syllable sync + translation + offline cache,lyrics,must,yes,yes,10+ providers + EmbeddedLyrics + AMLL web lyrics
+Download manager + offline playback + ID3/metadata tagging,downloads,must,partial,yes,Upgraded with Mp3Id3Tagger UTF-8 ID3v2.4 frames (TIT2 TPE1 TALB USLT APIC)
+Playlist management (create rename delete reorder sort M3U/JSON),playlists,must,partial,yes,Upgraded with PlaylistPortability + web LocalPlaylistsPage
+Equalizer + Spatial Audio + Crossfade + Automix LoopMix,audio-dsp,should,yes,yes,Preserved and verified in C++/JNI + Web Audio Automix
+Listen Together WebSocket parties + invite links,social,should,yes,yes,Updated to elfie-3harvard.com + mrx-music://party + Go backend
+Google Cast + Wear OS remote + Android TV client,surfaces,should,yes,yes,Preserved with com.mrx.music and com.mrx.music.tv
+In-app APK updater with SHA-256 and signing cert check,updates,should,partial,yes,Upgraded with /api/v1/app/* contract versionCode and requiredUpdate check
+Liquid Glass UI + Light/Dark/System themes + reduced motion/blur fallbacks,design,should,partial,yes,Rebuilt LiquidGlass.kt + web Liquid Glass tokens passing WCAG AA
+Android-native Dynamic Island playback capsule,playback-ui,should,no,yes,New in DynamicIslandPlayer.kt with cutout-safe insets and route telemetry
+Music Poster Studio (1-5 songs gallery photo crop drag PNG/JPG export),studio,could,no,yes,New in PosterStudioScreen.kt + web PosterStudioPage.tsx
+Guitar Chords (14+ diagrams ChordPro transpose capo tunings sync),studio,could,no,yes,New in ChordEngine.kt + ChordsScreen.kt + web ChordsPage.tsx
+Listening Streak (60s rule calendar goals offline sync + /api/v1/streak*),engagement,could,no,yes,New in ListeningStreakStore.kt + web streak.ts + Go backend/streak
+Cache & Storage Manager (protected user data vs disposable cache),storage,could,no,yes,New in StorageManager.kt + StorageManagementScreen.kt + web StoragePage.tsx
+Android 12+ Branded Splash Screen,branding,should,yes,yes,Added values-v31/themes.xml and values-night-v31/themes.xml with MRX icon

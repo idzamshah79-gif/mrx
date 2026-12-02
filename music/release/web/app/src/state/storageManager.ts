@@ -1,3 +1,4 @@
+import { activeBackendBaseUrl, requestBackendJson } from '@/api/backendClient';
 import { config } from '@/config';
 
 export interface StorageBreakdown {
@@ -148,24 +149,27 @@ export async function clearDisposableCaches(): Promise<{ removedKeys: number; re
 }
 
 export async function fetchLatestApkMeta(fetchImpl: typeof fetch = fetch): Promise<ApkReleaseMeta | null> {
-  const backend = config.partyServerUrl.trim().replace(/\/+$/, '');
+  const backend = activeBackendBaseUrl() || config.partyServerUrl.trim().replace(/\/+$/, '');
   if (backend) {
     try {
-      const resp = await fetchImpl(`${backend}/api/v1/app/version`);
-      if (resp.ok) {
-        const data = (await resp.json()) as Record<string, unknown>;
-        return {
-          packageId: String(data.packageId ?? 'com.mrx.music'),
-          versionName: String(data.latestVersionName ?? '1.10.1'),
-          versionCode: typeof data.latestVersionCode === 'number' ? data.latestVersionCode : null,
-          releaseNotes: String(data.releaseNotes ?? ''),
-          apkDownloadUrl: typeof data.apkDownloadUrl === 'string' && data.apkDownloadUrl ? data.apkDownloadUrl : null,
-          apkFileSize: typeof data.apkFileSize === 'number' && data.apkFileSize > 0 ? data.apkFileSize : null,
-          apkSha256: typeof data.apkSha256 === 'string' && data.apkSha256 ? data.apkSha256 : null,
-          releasesUrl: String(data.releasesUrl ?? 'https://github.com/idzamshah79-gif/mrx/releases'),
-          source: 'backend-v1',
-        };
-      }
+      const data = await requestBackendJson<Record<string, unknown>>('/api/v1/app/version', {
+        baseUrlOverride: backend,
+        fetchImpl,
+        maxAttempts: 2,
+        initialBackoffMs: 150,
+        timeoutMs: 6_000,
+      });
+      return {
+        packageId: String(data.packageId ?? 'com.mrx.music'),
+        versionName: String(data.latestVersionName ?? '1.10.1'),
+        versionCode: typeof data.latestVersionCode === 'number' ? data.latestVersionCode : null,
+        releaseNotes: String(data.releaseNotes ?? ''),
+        apkDownloadUrl: typeof data.apkDownloadUrl === 'string' && data.apkDownloadUrl ? data.apkDownloadUrl : null,
+        apkFileSize: typeof data.apkFileSize === 'number' && data.apkFileSize > 0 ? data.apkFileSize : null,
+        apkSha256: typeof data.apkSha256 === 'string' && data.apkSha256 ? data.apkSha256 : null,
+        releasesUrl: String(data.releasesUrl ?? 'https://github.com/idzamshah79-gif/mrx/releases'),
+        source: 'backend-v1',
+      };
     } catch {
       // Fall back to GitHub Releases API below.
     }

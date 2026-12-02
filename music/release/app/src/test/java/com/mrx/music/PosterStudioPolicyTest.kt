@@ -59,4 +59,16 @@ class PosterStudioPolicyTest {
         val redone = stack.redo()
         assertEquals(s2, redone)
     }
+
+    @Test
+    fun `selection guard requires 1 to 5 tracks and moveTrack reorders cleanly`() {
+        assertFalse(PosterPolicy.hasExportableSelection(emptyList()))
+        val three = listOf(song("1"), song("2"), song("3"))
+        assertTrue(PosterPolicy.hasExportableSelection(three))
+        assertFalse(PosterPolicy.hasExportableSelection((1..6).map { song(it.toString()) }))
+
+        val moved = PosterPolicy.moveTrack(three, fromIndex = 2, toIndex = 0)
+        assertEquals(listOf("3", "1", "2"), moved.map { it.videoId })
+        assertEquals(0.45f, PosterPolicy.clampCardOffset(0.9f), 0.0001f)
+    }
 }

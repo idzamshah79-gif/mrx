@@ -72,21 +72,49 @@ jobs:
       - name: Build Signed Prod Release APK
         run: ./gradlew assembleProdRelease
 
+      - name: Stage release-named APKs (MrxMusic-v*.apk & MrxMusicTV-v*.apk)
+        run: |
+          VERSION=$(grep 'extra\["mrxMusicVersionName"\]' build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          mkdir -p build/release-apks/phone build/release-apks/tv build/release-apks/wear
+          for f in app/build/outputs/apk/prod/release/*.apk; do
+            [ -e "$f" ] || continue
+            b=$(basename "$f")
+            case "$b" in
+              *-universal-*) cp "$f" "build/release-apks/phone/MrxMusic-v${VERSION}.apk" ;;
+              *-arm64-v8a-*) cp "$f" "build/release-apks/phone/MrxMusic-v${VERSION}_arm64-v8a.apk" ;;
+              *-armeabi-v7a-*) cp "$f" "build/release-apks/phone/MrxMusic-v${VERSION}_armeabi-v7a.apk" ;;
+              *-x86_64-*) cp "$f" "build/release-apks/phone/MrxMusic-v${VERSION}_x86_64.apk" ;;
+              *) cp "$f" "build/release-apks/phone/$b" ;;
+            esac
+          done
+          for f in tv/build/outputs/apk/prod/release/*.apk; do
+            [ -e "$f" ] || continue
+            b=$(basename "$f")
+            case "$b" in
+              *-universal-*) cp "$f" "build/release-apks/tv/MrxMusicTV-v${VERSION}.apk" ;;
+              *-arm64-v8a-*) cp "$f" "build/release-apks/tv/MrxMusicTV-v${VERSION}_arm64-v8a.apk" ;;
+              *-armeabi-v7a-*) cp "$f" "build/release-apks/tv/MrxMusicTV-v${VERSION}_armeabi-v7a.apk" ;;
+              *-x86_64-*) cp "$f" "build/release-apks/tv/MrxMusicTV-v${VERSION}_x86_64.apk" ;;
+              *) cp "$f" "build/release-apks/tv/$b" ;;
+            esac
+          done
+          cp wearos/build/outputs/apk/prod/release/*.apk build/release-apks/wear/ 2>/dev/null || true
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mrx-music-prod-release-signed
-          path: music/release/app/build/outputs/apk/prod/release/*.apk
+          path: music/release/build/release-apks/phone/*.apk
 
       - name: Upload Wear OS APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mrx-music-wear-prod-release-signed
-          path: music/release/wearos/build/outputs/apk/prod/release/*.apk
+          path: music/release/build/release-apks/wear/*.apk
 
       - name: Upload Android TV APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mrx-music-tv-prod-release-signed
-          path: music/release/tv/build/outputs/apk/prod/release/*.apk
+          path: music/release/build/release-apks/tv/*.apk
           if-no-files-found: warn

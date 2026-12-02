@@ -150,6 +150,16 @@ object ListeningStreakStore {
     )
 
     @Serializable
+    internal data class BackendCheckInPayload(
+        val clientId: String,
+        val sessionId: String,
+        val trackId: String = "",
+        val listenedSeconds: Int,
+        val localDate: String,
+        val timezoneOffsetMinutes: Int,
+    )
+
+    @Serializable
     private data class PersistedStreakState(
         val dayMs: Map<String, Long> = emptyMap(),
         val pendingCheckIns: List<PendingCheckIn> = emptyList(),
@@ -247,28 +257,71 @@ object ListeningStreakStore {
         if (queued) flushOutboxAsync()
     }
 
+    internal fun buildCheckInPayloadJson(clientId: String, item: PendingCheckIn): String {
+        val seconds = (item.listenedMs / 1000L).coerceIn(1L, 86_400L).toInt()
+        val body = BackendCheckInPayload(
+            clientId = clientId,
+            sessionId = item.sessionId,
+            listenedSeconds = seconds,
+            localDate = item.dateIso,
+            timezoneOffsetMinutes = item.tzOffsetMin,
+        )
+        return json.encodeToString(body)
+    }
+
+    private val _syncError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
     fun flushOutboxAsync() {
-        val baseUrl = BuildConfig.LISTEN_TOGETHER_SERVER.trim().trimEnd('/')
-        if (baseUrl.isEmpty() || !this::prefs.isInitialized) return
+        val baseUrl = com.mrx.music.data.BackendManager.sanitizeEndpointUrl(
+            com.mrx.music.data.BackendManager.currentBaseUrl().ifBlank { BuildConfig.LISTEN_TOGETHER_SERVER },
+            allowLocalhostHttp = true,
+        ) ?: return
+        if (!this::prefs.isInitialized) return
         val clientId = prefs.getString(KEY_CLIENT_ID, null) ?: return
         scope.launch {
             val batch = synchronized(lock) { pendingOutbox.toList() }
             if (batch.isEmpty()) return@launch
             _syncing.value = true
             try {
-                val delivered = HashSet<String>()
-                for (item in batch) {
-                    val payload = """{"sessionId":"${item.sessionId}","listenedMs":${item.listenedMs},"tzOffsetMin":${item.tzOffsetMin}}"""
-                    val req = Request.Builder()
-                        .url("$baseUrl/api/v1/streak/check-in")
-                        .header("X-Client-ID", clientId)
-                        .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                        .build()
-                    val ok = runCatching {
-                        Http.client.newCall(req).execute().use { it.isSuccessful }
-                    }.getOrDefault(false)
-                    if (ok) delivered += item.sessionId else break
+                if (com.mrx.music.data.BackendManager.currentBaseUrl() != baseUrl) {
+                    com.mrx.music.data.BackendManager.configure(
+                        primaryUrl = baseUrl,
+                        failoverEnabled = false,
+                        allowLocalhostHttp = true,
+                    )
                 }
+                val delivered = HashSet<String>()
+                var failureMessage: String? = null
+                for (item in batch) {
+                    val payload = buildCheckInPayloadJson(clientId, item)
+                    val outcome = try {
+                        com.mrx.music.data.BackendManager.postJson(
+                            path = "/api/v1/streak/check-in",
+                            jsonBody = payload,
+                            headers = mapOf("X-Client-ID" to clientId),
+                            idempotencyKey = item.sessionId,
+                            maxAttempts = 3,
+                            initialBackoffMs = 300L,
+                            timeoutMs = 10_000L,
+                        )
+                        1 // delivered
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (httpErr: com.mrx.music.data.BackendManager.BackendHttpException) {
+                        if (httpErr.statusCode in 400..499) {
+                            2 // malformed/rejected permanently: drop so queue doesn't wedge
+                        } else {
+                            failureMessage = "Server unavailable (HTTP ${httpErr.statusCode}). Queued offline."
+                            0
+                        }
+                    } catch (_: Exception) {
+                        failureMessage = "Offline — streak progress queued locally and will sync automatically."
+                        0
+                    }
+                    if (outcome == 1 || outcome == 2) delivered += item.sessionId else break
+                }
+                _syncError.value = failureMessage
                 if (delivered.isNotEmpty()) {
                     synchronized(lock) {
                         pendingOutbox.removeAll { it.sessionId in delivered }

@@ -1,6 +1,11 @@
 package com.mrx.music
 
+import com.mrx.music.data.stats.ListeningStreakStore
 import com.mrx.music.data.stats.StreakPolicy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,5 +71,22 @@ class ListeningStreakTest {
         assertEquals(4, snap.longestStreakDays)
         assertTrue(snap.todayQualified)
         assertTrue(snap.todayGoalReached)
+    }
+
+    @Test
+    fun `check-in JSON payload matches Go backend v1 contract`() {
+        val item = ListeningStreakStore.PendingCheckIn(
+            sessionId = "sess-42",
+            listenedMs = 75_000L,
+            dateIso = "2026-12-02",
+            tzOffsetMin = 480,
+        )
+        val raw = ListeningStreakStore.buildCheckInPayloadJson("android-client-9", item)
+        val obj = Json.parseToJsonElement(raw).jsonObject
+        assertEquals("android-client-9", obj["clientId"]?.jsonPrimitive?.content)
+        assertEquals("sess-42", obj["sessionId"]?.jsonPrimitive?.content)
+        assertEquals(75, obj["listenedSeconds"]?.jsonPrimitive?.int)
+        assertEquals("2026-12-02", obj["localDate"]?.jsonPrimitive?.content)
+        assertEquals(480, obj["timezoneOffsetMinutes"]?.jsonPrimitive?.int)
     }
 }

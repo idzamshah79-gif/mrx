@@ -258,6 +258,8 @@ kotlin {
     }
 }
 
+base.archivesName.set("MrxMusic")
+
 /*
  * NewPipeExtractor ships its own org.schabi.newpipe.extractor.utils.Utils, and
  * app/src/main/java carries a patched copy at the same package path (see that

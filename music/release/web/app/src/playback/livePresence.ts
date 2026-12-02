@@ -1,3 +1,4 @@
+import { activeBackendBaseUrl, requestBackendJson } from '@/api/backendClient';
 import { config } from '@/config';
 
 /**
@@ -32,7 +33,7 @@ function installId(): string {
 }
 
 export function startLivePresence(): () => void {
-  const server = config.partyServerUrl.replace(/\/+$/, '');
+  const server = activeBackendBaseUrl() || config.partyServerUrl.replace(/\/+$/, '');
   if (!server) return () => {};
   const endpoint = `${server}/api/presence`;
   const id = installId();
@@ -45,15 +46,23 @@ export function startLivePresence(): () => void {
     // Set before sending: a ping that times out may still have been counted, so it still needs a close.
     announced = open;
     try {
-      // keepalive lets the close outlive the page.
-      const response = await fetch(endpoint, {
+      if (!open) {
+        // keepalive lets the close outlive the page during unload.
+        await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, platform: 'browser', open: false }),
+          keepalive: true,
+        });
+        return;
+      }
+      const reply = await requestBackendJson<{ intervalSec?: unknown }>('/api/presence', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, platform: 'browser', open }),
-        keepalive: true,
+        baseUrlOverride: server,
+        maxAttempts: 2,
+        initialBackoffMs: 150,
+        body: JSON.stringify({ id, platform: 'browser', open: true }),
       });
-      if (!response.ok) return;
-      const reply = (await response.json()) as { intervalSec?: unknown };
       if (typeof reply.intervalSec === 'number') intervalSec = reply.intervalSec;
     } catch {
       // Offline or the server is down. The next ping is soon enough.
