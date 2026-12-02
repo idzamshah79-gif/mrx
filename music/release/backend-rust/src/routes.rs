@@ -202,7 +202,10 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             cors_middleware,
         ))
-        .layer(TimeoutLayer::new(timeout_dur))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            timeout_dur,
+        ))
         .layer(trace_layer)
         .layer(middleware::from_fn(request_id_middleware))
         .with_state(state)
