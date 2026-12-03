@@ -74,6 +74,10 @@ object LastPlayed {
             .putInt(KEY_INDEX, safeIndex - bounds.first)
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
             .commit()
+        com.mrx.music.db.LocalLibraryRepository.updateTrackProgress(
+            song = songs[safeIndex],
+            positionMs = positionMs.coerceAtLeast(0L),
+        )
     }
 
     /** Update only cheap scalar state; this performs no queue conversion or JSON work. */

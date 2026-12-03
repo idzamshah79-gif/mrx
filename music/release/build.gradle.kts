@@ -64,6 +64,8 @@ extra["mrxMusicVersionName"] = "1.10.1"
  * beta watch app shows "Update available" as soon as the phone has the release.
  */
 extra["mrxMusicBetaSuffix"] = ""
+// Canonical intended Render backend URL (matches music/release/backend-rust/render.yaml service name).
+extra["mrxDefaultPartyServer"] = "https://mrx-music-rust-backend.onrender.com"
 
 plugins {
     id("com.android.application") version "8.10.1" apply false
@@ -74,4 +76,5 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.3.20" apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
+    id("com.google.devtools.ksp") version "2.3.6" apply false
 }

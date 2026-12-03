@@ -181,6 +181,7 @@ object LocalPlaylistStore {
                 jsonArray.put(pObj)
             }
             prefs.edit().putString(KEY_PLAYLISTS, jsonArray.toString()).apply()
+            com.mrx.music.db.LocalLibraryRepository.syncLocalPlaylists(list)
         }
     }
 }

@@ -1,7 +1,7 @@
 import { Calendar, Flame, RefreshCw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { activeBackendBaseUrl, probeBackendHealth, useBackendStatus } from '@/api/backendClient';
 import { PageHeader } from '@/components/PageHeader';
-import { config } from '@/config';
 import {
   computeStreakMetrics,
   flushPendingCheckIns,
@@ -53,15 +53,18 @@ export default function StreakPage() {
     setStoreState(next);
   };
 
+  const backend = useBackendStatus();
   const handleSync = async () => {
     setSyncing(true);
     try {
+      await probeBackendHealth();
       const updated = await flushPendingCheckIns();
       setStoreState(updated);
+      const base = activeBackendBaseUrl();
       setSyncStatus(
-        config.partyServerUrl
+        base
           ? updated.pendingCheckIns.length === 0
-            ? 'Synced with MRX Music backend.'
+            ? 'Synced with MRX Music Render backend.'
             : `${updated.pendingCheckIns.length} check-in(s) queued offline.`
           : 'Running in local device mode (configure VITE_PARTY_SERVER_URL to sync across devices).',
       );
@@ -141,6 +144,11 @@ export default function StreakPage() {
           </button>
         </div>
         {syncStatus && <p className="mb-3 type-callout text-secondary">{syncStatus}</p>}
+        {backend.health === 'offline' && !syncStatus && (
+          <p className="mb-3 type-callout text-red">
+            Backend offline ({backend.lastError ?? 'unreachable'}). Listening progress is saved locally and queued.
+          </p>
+        )}
         <div className="grid grid-cols-7 gap-2">
           {metrics.weekDays.map((day) => {
             const label = new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' });

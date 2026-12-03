@@ -22,7 +22,12 @@ object AndroidPresence {
         // No properly localized consent control exists yet, so the
         // non-essential open-app ping stays off by default. Listen Together
         // and playback do not depend on it.
-        val presence = Presence(PresencePlatform.Android, UUID.randomUUID().toString(), enabled = false)
+        val presence = Presence(
+            PresencePlatform.Android,
+            UUID.randomUUID().toString(),
+            endpoint = com.mrx.music.data.BackendManager.endpointUrl("/api/presence"),
+            enabled = false,
+        )
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = presence.setOpen(true)
             override fun onStop(owner: LifecycleOwner) = presence.setOpen(false)

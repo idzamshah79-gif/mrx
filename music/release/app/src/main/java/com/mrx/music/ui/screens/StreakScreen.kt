@@ -53,6 +53,7 @@ fun StreakScreen(
 ) {
     val snapshot by ListeningStreakStore.snapshot.collectAsStateWithLifecycle()
     val syncing by ListeningStreakStore.syncing.collectAsStateWithLifecycle()
+    val syncError by ListeningStreakStore.syncError.collectAsStateWithLifecycle()
     var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
     val monthSnapshot = remember(snapshot, visibleMonth) {
         ListeningStreakStore.snapshotForMonth(visibleMonth)
@@ -106,9 +107,13 @@ fun StreakScreen(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = if (syncing) "Syncing..." else "Active Threshold: 60s/day",
+                            text = when {
+                                syncing -> "Syncing..."
+                                syncError != null -> "Offline · queued locally"
+                                else -> "Active Threshold: 60s/day"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (syncError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = "Best: ${snapshot.longestStreakDays}d • Total: ${snapshot.totalQualifyingDays}d",

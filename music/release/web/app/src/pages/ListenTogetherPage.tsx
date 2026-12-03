@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Crown, LogOut, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { probeBackendHealth, useBackendStatus } from '@/api/backendClient';
 import { PageHeader } from '@/components/PageHeader';
 import { useSignedIn } from '@/data/music/queries';
 import { cleanCode, inviteUrl } from '@/party/invite';
@@ -44,11 +45,21 @@ export default function ListenTogetherPage() {
   const inviteServer = search.get('server');
   const state = useParty();
   const signedIn = useSignedIn();
+  const backend = useBackendStatus();
+
+  useEffect(() => {
+    void probeBackendHealth();
+  }, []);
 
   return (
     <div className={settingsUi.centered}>
       <PageHeader title="Listen Together" />
       <div className={settingsUi.body}>
+        {backend.health === 'offline' && !state.error && (
+          <p className="mx-4 mb-3 rounded-[10px] border border-divider bg-quinary px-3 py-2 type-callout text-red">
+            Backend offline ({backend.lastError ?? 'Render server waking or unreachable'}). Try again shortly.
+          </p>
+        )}
         {state.code ? (
           <InParty />
         ) : inviteCode ? (

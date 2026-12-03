@@ -1,0 +1,23 @@
+{
+  "avoid": [
+    "BitChord",
+    "Kushagra Singh",
+    "kushagrasinghx",
+    "com.music.bitchord",
+    "pDdKfrdHY6",
+    "Mohd Elfie"
+  ],
+  "app_store": {
+    "name": "MRX Music",
+    "subtitle": "Hi-Res Audio & Studio Player",
+    "promotional_text": "Liquid Glass audio player with Dynamic Island controls, Poster Studio, Guitar Chords, and Listening Streaks.",
+    "description": "MRX Music is an audio-first player for streaming and local libraries with Liquid Glass surfaces and Android-native playback controls.\n\nIncluded tools:\n- Gapless Media3 playback, Equalizer, Crossfade, and USB DAC support\n- Synchronized lyrics and ChordPro guitar chord diagrams with capo and transpose\n- Poster Studio to pair photos with 1 to 5 tracks and export PNG or JPG cards\n- Listening Streak tracking, M3U/JSON playlist portability, and separated cache management",
+    "keywords": "lyrics,chords,guitar,playlists,lossless,equalizer,poster,flac,streaming",
+    "whats_new": "v1.10.1: Liquid Glass redesign, Dynamic Island capsule, Poster Studio, Guitar Chords, Listening Streak, and verified APK updater."
+  },
+  "google_play": {
+    "title": "MRX Music",
+    "short_description": "Hi-res music player with Liquid Glass UI, lyrics, chords, and Poster Studio.",
+    "full_description": "MRX Music (com.mrx.music) by MD ELFIE delivers hi-res playback, synchronized lyrics, offline downloads with ID3 tagging, Poster Studio, Guitar Chords, Listening Streaks, and safe storage management."
+  }
+}

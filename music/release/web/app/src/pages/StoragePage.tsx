@@ -1,5 +1,6 @@
 import { ArrowDownToLine, HardDrive, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useBackendStatus } from '@/api/backendClient';
 import { PageHeader } from '@/components/PageHeader';
 import {
   clearDisposableCaches,
@@ -23,6 +24,7 @@ export default function StoragePage() {
   const [loadingApk, setLoadingApk] = useState(true);
   const [clearing, setClearing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const backend = useBackendStatus();
 
   const refresh = async () => {
     const next = await inspectWebStorage();
@@ -67,6 +69,11 @@ export default function StoragePage() {
       {statusMessage && (
         <p role="status" className="mb-4 rounded-[8px] border border-divider bg-shelf px-3 py-2 type-callout text-primary">
           {statusMessage}
+        </p>
+      )}
+      {backend.health === 'offline' && !loadingApk && !apkMeta && (
+        <p role="status" className="mb-4 rounded-[8px] border border-divider bg-shelf px-3 py-2 type-callout text-red">
+          Unable to check backend releases ({backend.lastError ?? 'offline'}). Local storage tools remain active.
         </p>
       )}
 
@@ -130,7 +137,7 @@ export default function StoragePage() {
         <section className="rounded-[12px] border border-divider bg-shelf p-5">
           <div className="mb-3 flex items-center gap-2">
             <ArrowDownToLine size={18} className="text-key" aria-hidden="true" />
-            <h2 className="type-title-3-emphasized text-primary">MRX Music Android APK (`com.mrx.music`)</h2>
+            <h2 className="type-title-3-emphasized text-primary">MRX Music Android APK (com.mrx.music)</h2>
           </div>
 
           {loadingApk ? (

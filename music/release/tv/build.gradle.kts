@@ -6,6 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 /**
@@ -49,7 +50,7 @@ val lastfmSecret: String = (
 val listenTogetherServer: String = (
     localProps.getProperty("LISTEN_TOGETHER_SERVER")
         ?: System.getenv("LISTEN_TOGETHER_SERVER")
-        ?: "https://mrx-music-party.onrender.com"
+        ?: (rootProject.extra["mrxDefaultPartyServer"] as String)
     ).trim().trimEnd('/')
 
 /*
@@ -271,6 +272,37 @@ kotlin {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
+}
+
+// Serialize Room KSP tasks across variants within :tv so concurrent flavor builds
+// never race on Room's shared schema directory.
+val orderedKspTasks = listOf(
+    "kspDevDebugKotlin",
+    "kspProdDebugKotlin",
+    "kspDevBenchmarkKotlin",
+    "kspProdBenchmarkKotlin",
+    "kspDevReleaseKotlin",
+    "kspProdReleaseKotlin",
+    "kspDevDebugUnitTestKotlin",
+    "kspProdDebugUnitTestKotlin",
+    "kspDevDebugAndroidTestKotlin",
+    "kspProdDebugAndroidTestKotlin",
+)
+for (i in orderedKspTasks.indices) {
+    val earlier = orderedKspTasks[i]
+    for (j in (i + 1) until orderedKspTasks.size) {
+        val later = orderedKspTasks[j]
+        tasks.matching { it.name == later }.configureEach {
+            mustRunAfter(tasks.matching { it.name == earlier })
+        }
+    }
+}
+
+base.archivesName.set("MrxMusicTV")
+
 /*
  * NewPipeExtractor ships its own org.schabi.newpipe.extractor.utils.Utils, and
  * app/src/main/java carries a patched copy at the same package path (see that
@@ -441,6 +473,13 @@ dependencies {
 
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
+    // ---- Local-first relational persistence (Room) & preferences (DataStore) ----
+    val roomVersion = "2.7.2"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
+    implementation("androidx.datastore:datastore-preferences:1.2.1")
 
     // ---- JS module execution: QuickJS VM for style source plugins ----
     // Held at InnerTubeX's version; the same VM runs QuickJsExecutor's module sources.

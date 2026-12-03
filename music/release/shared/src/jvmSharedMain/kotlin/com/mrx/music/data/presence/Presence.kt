@@ -119,7 +119,7 @@ class Presence(
     }
 
     companion object {
-        const val ENDPOINT = "https://api.elfie-3harvard.com/api/presence"
+        const val ENDPOINT = "${com.mrx.music.data.BackendManager.DEFAULT_RENDER_URL}/api/presence"
         private const val TAG = "Presence"
         private const val DEFAULT_INTERVAL_SEC = 300
         private const val MIN_INTERVAL_SEC = 60

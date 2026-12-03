@@ -14,6 +14,10 @@ import com.mrx.music.ui.tv.DeviceType
 class TvStartup : Initializer<Unit> {
     override fun create(context: Context) {
         TvSettings.init(context)
+        BackendManager.configure(
+            primaryUrl = com.mrx.music.BuildConfig.LISTEN_TOGETHER_SERVER,
+            failoverEnabled = false,
+        )
         TvUsbMusic.install()
         // A looping canvas clip at 24 fps is plenty behind the player and spares the TV GPU.
         if (DeviceType.isTv(context)) CanvasPlaybackLimits.maxFrameRate = 24

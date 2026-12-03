@@ -1,0 +1,101 @@
+name: Rust Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'music/release/backend-rust/**'
+      - '.github/workflows/rust-backend.yml'
+  pull_request:
+    paths:
+      - 'music/release/backend-rust/**'
+      - '.github/workflows/rust-backend.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: rust-backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-check-and-test:
+    name: Rust · fmt, clippy, sqlx, tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: music/release/backend-rust
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: mrx_music_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d mrx_music_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: music/release/backend-rust
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --check 2>&1 | tee /tmp/rust-fmt.log
+
+      - name: Run Clippy lints
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tee /tmp/rust-clippy.log
+
+      - name: Run all unit, integration, contract, and PostgreSQL migration tests
+        shell: bash
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/mrx_music_test
+        run: |
+          set -euo pipefail
+          cargo test --locked --all-targets -- --nocapture 2>&1 | tee /tmp/rust-test.log
+
+      - name: Re-run PostgreSQL migration persistence test to verify idempotency
+        shell: bash
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/mrx_music_test
+        run: |
+          set -euo pipefail
+          cargo test --locked --test api_integration postgres_migrations_and_streak_party_persistence -- --exact --nocapture 2>&1 | tee -a /tmp/rust-test.log
+
+      - name: Release build check
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release 2>&1 | tee /tmp/rust-release-build.log
+
+      - name: Test Docker build with Cargo.lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t mrx-music-backend:ci . 2>&1 | tee /tmp/rust-docker-build.log
+
+      - name: Upload CI logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-backend-ci-logs
+          path: /tmp/rust-*.log

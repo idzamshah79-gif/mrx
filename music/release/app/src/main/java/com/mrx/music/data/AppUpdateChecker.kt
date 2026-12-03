@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -45,6 +47,8 @@ object AppUpdateChecker {
         val apkSize: Long? = null,
         /** The release's own Markdown body, shown as this update's "what's new". */
         val notes: String?,
+        val versionCode: Int? = null,
+        val isRequired: Boolean = false,
     )
 
     internal data class UpdateAsset(
@@ -111,27 +115,88 @@ object AppUpdateChecker {
     }
 
     private fun checkFromBackend(): Boolean {
-        val baseUrl = BuildConfig.LISTEN_TOGETHER_SERVER.trim().trimEnd('/')
-        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) return false
+        val baseUrl = BackendManager.sanitizeEndpointUrl(
+            BackendManager.currentBaseUrl().ifBlank { BuildConfig.LISTEN_TOGETHER_SERVER },
+            allowLocalhostHttp = true,
+        ) ?: return false
         return runCatching {
-            val req = Request.Builder().url("$baseUrl/api/v1/app/version").build()
-            val body = Http.client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) null else resp.body?.string()
-            } ?: return false
-            val obj = json.parseToJsonElement(body) as? JsonObject ?: return false
-            val version = obj["version"]?.jsonPrimitive?.contentOrNull?.removePrefix("v") ?: return false
-            if (!isNewer(version, BuildConfig.VERSION_NAME)) return false
-            _available.value = UpdateInfo(
-                version = version,
-                releaseUrl = obj["releaseUrl"]?.jsonPrimitive?.contentOrNull
-                    ?: "https://github.com/idzamshah79-gif/mrx/releases/latest",
-                apkUrl = obj["apkUrl"]?.jsonPrimitive?.contentOrNull,
-                apkSha256 = obj["sha256"]?.jsonPrimitive?.contentOrNull,
-                apkSize = obj["size"]?.jsonPrimitive?.longOrNull,
-                notes = obj["notes"]?.jsonPrimitive?.contentOrNull,
-            )
+            val body = kotlinx.coroutines.runBlocking {
+                if (BackendManager.currentBaseUrl() != baseUrl) {
+                    BackendManager.configure(primaryUrl = baseUrl, failoverEnabled = false, allowLocalhostHttp = true)
+                }
+                BackendManager.get(
+                    path = "/api/v1/app/version",
+                    maxAttempts = 2,
+                    initialBackoffMs = 300L,
+                    timeoutMs = 8_000L,
+                ).body
+            }
+            val parsed = parseBackendUpdatePayload(
+                rawJson = body,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                expectedPackageId = BuildConfig.APPLICATION_ID,
+            ) ?: return false
+            _available.value = parsed
             true
         }.getOrDefault(false)
+    }
+
+    /**
+     * Parses `/api/v1/app/version` responses using MRX Backend v1's canonical
+     * schema (`latestVersionName`, `latestVersionCode`, `apkDownloadUrl`, ...)
+     * while remaining compatible with flat legacy keys (`version`, `apkUrl`).
+     */
+    internal fun parseBackendUpdatePayload(
+        rawJson: String,
+        currentVersionName: String,
+        currentVersionCode: Int,
+        expectedPackageId: String = "com.mrx.music",
+    ): UpdateInfo? {
+        val obj = runCatching { json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return null
+        val packageId = obj["packageId"]?.jsonPrimitive?.contentOrNull?.trim()
+        if (!packageId.isNullOrEmpty() && !isExpectedPackage(packageId, expectedPackageId)) {
+            return null
+        }
+
+        val versionName = (
+            obj["latestVersionName"]?.jsonPrimitive?.contentOrNull
+                ?: obj["version"]?.jsonPrimitive?.contentOrNull
+            )?.removePrefix("v")?.trim() ?: return null
+
+        val remoteCode = obj["latestVersionCode"]?.jsonPrimitive?.intOrNull
+            ?: obj["versionCode"]?.jsonPrimitive?.intOrNull
+        val minSupportedCode = obj["minSupportedVersionCode"]?.jsonPrimitive?.intOrNull
+        val explicitRequired = obj["requiredUpdate"]?.jsonPrimitive?.booleanOrNull ?: false
+        val isNewerByCode = remoteCode != null && remoteCode > currentVersionCode
+        val isNewerByName = isNewer(versionName, currentVersionName)
+        if (!isNewerByCode && !isNewerByName) return null
+
+        val releaseUrl = obj["releasesUrl"]?.jsonPrimitive?.contentOrNull
+            ?: obj["releaseUrl"]?.jsonPrimitive?.contentOrNull
+            ?: "https://github.com/idzamshah79-gif/mrx/releases/latest"
+        val apkUrl = obj["apkDownloadUrl"]?.jsonPrimitive?.contentOrNull
+            ?: obj["apkUrl"]?.jsonPrimitive?.contentOrNull
+        val apkSha256 = (
+            obj["apkSha256"]?.jsonPrimitive?.contentOrNull
+                ?: obj["sha256"]?.jsonPrimitive?.contentOrNull
+            )?.removePrefix("sha256:")?.takeIf { it.length == 64 }
+        val apkSize = obj["apkFileSize"]?.jsonPrimitive?.longOrNull
+            ?: obj["size"]?.jsonPrimitive?.longOrNull
+        val notes = obj["releaseNotes"]?.jsonPrimitive?.contentOrNull
+            ?: obj["notes"]?.jsonPrimitive?.contentOrNull
+        val required = explicitRequired || (minSupportedCode != null && currentVersionCode < minSupportedCode)
+
+        return UpdateInfo(
+            version = versionName,
+            releaseUrl = releaseUrl,
+            apkUrl = apkUrl?.takeIf { it.isNotBlank() },
+            apkSha256 = apkSha256,
+            apkSize = apkSize?.takeIf { it > 0L },
+            notes = notes,
+            versionCode = remoteCode,
+            isRequired = required,
+        )
     }
 
     /**

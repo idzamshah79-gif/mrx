@@ -1,4 +1,10 @@
 import { create } from 'zustand';
+import {
+  activeBackendBaseUrl,
+  BackendApiError,
+  backendWebSocketUrl,
+  requestBackendRaw,
+} from '@/api/backendClient';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { ServerClock } from './clock';
@@ -37,7 +43,7 @@ import {
  */
 
 /** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
-export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
+export const DEFAULT_SERVER = sanitizeServerUrl(activeBackendBaseUrl() || config.partyServerUrl) ?? '';
 export const MAX_UPCOMING = 25;
 const PING_INTERVAL_MS = 15_000;
 const REPORT_INTERVAL_MS = 10_000;
@@ -177,14 +183,32 @@ async function errorOf(response: Response): Promise<PartyError> {
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
-  let response: Response;
+  let targetUrl: URL;
   try {
-    response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
+    targetUrl = new URL(url);
   } catch {
     throw new PartyError('unreachable', UNREACHABLE);
   }
-  if (!response.ok) throw await errorOf(response);
-  return (await response.json()) as T;
+  const baseOverride = `${targetUrl.protocol}//${targetUrl.host}`;
+  const path = `${targetUrl.pathname}${targetUrl.search}`;
+  try {
+    const { response } = await requestBackendRaw(path, {
+      ...init,
+      baseUrlOverride: baseOverride,
+      maxAttempts: init.method === 'POST' ? 2 : 3,
+      initialBackoffMs: 250,
+    });
+    return (await response.json()) as T;
+  } catch (err) {
+    if (err instanceof BackendApiError && err.status > 0) {
+      throw new PartyError(
+        err.code,
+        err.status === 422 ? 'This account can’t be used to jam.' : err.message,
+        err.status,
+      );
+    }
+    throw new PartyError('unreachable', UNREACHABLE);
+  }
 }
 
 function adoptMembership(base: string, membership: PartyMembership): string {
@@ -413,7 +437,7 @@ function connect(): void {
     const { code } = useParty.getState();
     if (id !== loopId || !code || !token || !server) return;
     useParty.setState({ connection: 'connecting' });
-    const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/ws/parties/${code}`, ['mrxmusic.v1', `mrxmusic.token.${token}`]);
+    const ws = new WebSocket(backendWebSocketUrl(server, `/ws/parties/${code}`), ['mrxmusic.v1', `mrxmusic.token.${token}`]);
     socket = ws;
     let opened = false;
     ws.onopen = () => {

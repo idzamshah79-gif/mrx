@@ -1,0 +1,30 @@
+[package]
+name = "mrx-music-backend"
+version = "1.10.1"
+edition = "2021"
+description = "MRX Music Rust backend (Listen Together, Listening Streak, Presence, App Updates) for Render deployment"
+license = "MIT"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws", "http1", "json", "query", "tokio"] }
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+hex = "0.4"
+hmac = "0.12"
+percent-encoding = "2.3"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "chrono"] }
+subtle = "2.6"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["trace", "timeout"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+url = "2.5"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", features = ["json"] }
+tokio-tungstenite = "0.24"

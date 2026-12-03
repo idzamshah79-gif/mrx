@@ -13,7 +13,8 @@ music/release/
 ├── native/       # Shared C++ DSP & ML pre-processing (analyzer/, loopmix/, ffmpeg/, onnxruntime/, third_party/signalsmith-*)
 ├── tv/           # Android TV client (com.mrx.music.tv)
 ├── wearos/       # Wear OS remote companion (com.mrx.music) + shared wearos/protocol/
-├── backend/      # Go web/WebSocket service (Listen Together, streak/, /api/v1/streak*, /api/v1/app/*, /api/presence, /api/stats/live, invite landing)
+├── backend-rust/ # Rust Axum + SQLx PostgreSQL backend for Render testing (replaces legacy backend/)
+├── backend/      # Legacy Go web/WebSocket service (retained read-only until Rust verification complete)
 ├── web/          # pnpm workspace: web/app (React 19 + Vite 8 + Tailwind 4 + Studio pages for Vercel), web/extension (WXT), web/shared
 ├── tools/        # Developer tooling including tools/memory-mcp/ (Node stdio MCP graph server)
 └── docs/         # Technical design & translation notes
@@ -57,9 +58,10 @@ music/release/
 
 ---
 
-## 4. Backend & Tooling Architecture (`backend/`, `tools/`)
+## 4. Backend & Tooling Architecture (`backend-rust/`, `tools/`)
 
-- **Go Backend (`backend/`):** Single Go HTTP + WebSocket binary (`backend/main.go`, `backend/v1.go`).
-  - Subsystems: `party/` (room state, queue sync, rejoin), `hub/` (WebSocket fan-out with slow-client protection), `clock/` (server time sync), `presence/` (live listener count + SVG badge), `codes/` (6-char invite codes), `streak/` (server-computed streaks, check-in deduplication, leaderboard), `config/` (CORS/port/rate-limit/update config).
-  - Security Boundaries: Origin checks on WebSocket upgrades, IP rate limiting on party creation and presence pings, token-protected WebSocket subprotocol, URL-allowlisted GitHub download redirect (`/api/v1/app/download`).
+- **Rust Backend (`backend-rust/` — Render-Only Testing Phase):** Axum `0.7` + Tokio + SQLx `0.8` (`PostgreSQL` + versioned migrations in `migrations/0001_initial_schema.sql`).
+  - Subsystems: `party` (room state, queue sync, token-verified rejoin, optional Postgres snapshot rehydration), `hub` (bounded-channel WebSocket fan-out preventing slow-client blocking), `clock` (monotonic wall anchor), `presence` (live listener count + SVG badge), `codes` (6-char invite codes), `streak` (server-computed streaks, atomic Postgres session deduplication, leaderboard), `app_release` (official GitHub release allowlist), `config` (CORS/port/rate-limit/env config).
+  - Centralized Client Integration: `BackendManager` (`shared/.../BackendManager.kt`) across Android `:app` / `:tv` and `backendClient.ts` (`web/app/src/api/backendClient.ts`) across Web connect solely to Render during testing, attaching `Idempotency-Key` on POST retries, avoiding retry on 4xx (`400/401/403/422`), and leaving failover hooks ready for future Jakarta VPS expansion.
+- **Legacy Go Backend (`backend/`):** Untouched legacy reference scheduled for archival/removal only after full Rust verification and explicit user approval.
 - **Memory MCP Server (`tools/memory-mcp/`):** Zero-dependency Node.js stdio JSON-RPC 2.0 server (`server.mjs`) persisting graph entities, relations, and architectural decisions to `memory-graph.jsonl`.

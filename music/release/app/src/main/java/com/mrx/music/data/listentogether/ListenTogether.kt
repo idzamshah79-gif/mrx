@@ -610,7 +610,7 @@ object ListenTogether {
             }
             if (!response.status.isSuccess()) return@runCatching false
             val body = runCatching { response.bodyAsText() }.getOrDefault("")
-            body.contains("\"ok\":true")
+            body.contains("\"ok\":true") || body.contains("\"ok\": true")
         }.getOrElse {
             Log.w(TAG, "health check failed for ${redact(raw)}: ${redact(it.message)}")
             false
@@ -1711,14 +1711,36 @@ object ListenTogether {
         body: JoinRequest,
         rejoinToken: String? = null,
     ): PartyMembership {
-
-        val response = http.post(url) {
-            contentType(ContentType.Application.Json)
-            if (rejoinToken != null) header("Authorization", "Bearer $rejoinToken")
-            setBody(body)
+        val idempotencyKey = java.util.UUID.randomUUID().toString()
+        var attempt = 0
+        var backoffMs = 300L
+        var lastError: Throwable? = null
+        while (attempt < 2) {
+            attempt++
+            try {
+                val response = http.post(url) {
+                    contentType(ContentType.Application.Json)
+                    header("Idempotency-Key", idempotencyKey)
+                    if (rejoinToken != null) header("Authorization", "Bearer $rejoinToken")
+                    setBody(body)
+                }
+                if (!response.status.isSuccess()) {
+                    throw response.toPartyException()
+                }
+                return response.body()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                lastError = error
+                // Never retry client/auth/validation rejections (400, 401, 403, 404, 409, 422).
+                if (!isEligibleForFallback(error) || attempt >= 2) {
+                    throw error
+                }
+                delay(backoffMs)
+                backoffMs *= 2
+            }
         }
-        if (!response.status.isSuccess()) throw response.toPartyException()
-        return response.body()
+        throw (lastError ?: IllegalStateException("Request failed"))
     }
 
     private suspend fun HttpResponse.toPartyException(): PartyException {
